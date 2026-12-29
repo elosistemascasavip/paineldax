@@ -983,8 +983,10 @@ td.col-rede{background:#fef7ea}
    1.11.7 · 29/12/2026 · Preço por SKU: tela inteira sem rolagem (paginação com setas), gráfico troca ao passar o mouse
    1.11.8 · 29/12/2026 · Preço por SKU: volta ao clique, caixa do item embaixo, colunas Loja do menor / Loja do maior, ranking alinhado
    1.11.9 · 29/12/2026 · Preço por SKU: Média antes do vs méd.; colunas renomeadas Menor preço / Maior preço
+   1.11.10 · 29/12/2026 · Preço por SKU: lista contínua (sem páginas) com cabeçalho travado; coluna Preço Loja vs Méd. (%)
+   1.11.11 · 29/12/2026 · Preço por SKU: tabela e caixa do item juntas numa tela só
    ============================================================ */
-const APP_VERSAO = '1.11.9';
+const APP_VERSAO = '1.11.11';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4866,8 +4868,9 @@ async function renderPrecoSku(){
   body.innerHTML=`
     <style>
       .ps-wrap{display:flex;flex-direction:column}
-      .ps-wrap>.panel{margin:0 0 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-      .ps-tab{flex:1;min-height:0;overflow:hidden;border-top:1px solid var(--line)}
+      .ps-wrap>.panel{margin:0 0 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+      .ps-tab{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;border-top:1px solid var(--line)}
+      .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe}
       .ps-tab table{width:100%;table-layout:fixed}
       .ps-tab td,.ps-tab th{white-space:nowrap}
       .ps-tab td:nth-child(2),.ps-tab td.lj{overflow:hidden;text-overflow:ellipsis}
@@ -4877,12 +4880,14 @@ async function renderPrecoSku(){
       .ps-pg{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-faint)}
       .ps-pg button{min-width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-weight:800}
       .ps-pg button:disabled{opacity:.35;cursor:default}
-      .ps-det{display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:18px;padding:12px 16px}
-      .ps-kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      .ps-det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:8px 16px 10px}
+      .ps-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 16px 0}
+      .ps-rk2{display:grid;grid-template-columns:repeat(var(--nc,2),minmax(0,1fr));column-gap:12px;align-items:start}
+      #psStats .statbar{padding:6px 14px;margin-bottom:10px}#psStats .statbar .n{font-size:17px}
       .ps-kpi .s{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#f7f9fc}
       .ps-kpi .n{font-size:17px;font-weight:800}.ps-kpi .l{font-size:11px;color:var(--ink-faint);font-weight:600}
-      .ps-rk{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
-      .ps-rk td{padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+      .ps-rk{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+      .ps-rk td{padding:3px 5px;border-bottom:1px solid var(--line);white-space:nowrap}
       .ps-rk td.num{text-align:right}
       .ps-rk tr.eu td{font-weight:800;color:#1f6fe0;background:#eef4ff}
       @media(max-width:1000px){.ps-det{grid-template-columns:minmax(0,1fr)}}
@@ -4908,12 +4913,12 @@ async function renderPrecoSku(){
         <span class="count" id="psCount"></span>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:122px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:108px">
+          <col style="width:122px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px">
         </colgroup><thead><tr>
           <th>SKU</th><th>Descrição</th><th class="num">Qtd <small>(un)</small></th>
           <th class="num">Preço da loja <small>(R$)</small></th>
           <th class="num">Menor <small>(R$)</small></th><th>Menor preço</th><th class="num">Maior <small>(R$)</small></th><th>Maior preço</th><th class="num">Média <small>(R$)</small></th>
-          <th class="num">vs méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
+          <th class="num">Preço Loja vs Méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
         </tr></thead><tbody id="psRows"></tbody></table></div></div>
       <div class="panel" id="psDet"></div>
     </div>`;
@@ -4954,7 +4959,7 @@ function psCols(){ return [
   {label:'Maior da rede (R$)',get:d=>d.rede_max!=null?Number(d.rede_max).toFixed(2):''},
   {label:'Maior preço (loja)',get:d=>d.loja_max||''},
   {label:'Média da rede (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
-  {label:'vs média (%)',get:d=>d.rede_med?csvPct(100*(d.preco/d.rede_med-1)):''},
+  {label:'Preço Loja vs Méd. (%)',get:d=>d.rede_med?csvPct(100*(d.preco/d.rede_med-1)):''},
   {label:'Situação',get:d=>PS_ST[d.st].rot}];
 }
 // Altura disponível: a tela inteira, sem rolagem. A tabela mostra o que cabe
@@ -4962,11 +4967,14 @@ function psCols(){ return [
 function psAjustar(){
   const w=document.getElementById('psWrap'); if(!w) return false;
   if(window.innerWidth<=760){ const t=w.querySelector('.panel'); if(t) t.style.height=''; return false; }
-  const t=w.querySelector('.panel'); if(!t) return false;
-  const h=Math.max(380, window.innerHeight - t.getBoundingClientRect().top - 14);
+  const t=w.querySelector('.panel'), det=document.getElementById('psDet'); if(!t) return false;
+  const livre=window.innerHeight - t.getBoundingClientRect().top - 14;
+  const h=Math.max(190, livre - (det?det.offsetHeight:0) - 12);
   t.style.height=h+'px'; return true;
 }
-function psPorPagina(){
+function psPorPagina(){ return 1e9; // lista contínua (sem páginas)
+}
+function psPorPaginaAntigo(){
   const tab=document.querySelector('#psWrap .ps-tab'); if(!tab||window.innerWidth<=760) return 1e9;
   const th=tab.querySelector('thead'); return Math.max(5, Math.floor((tab.clientHeight-(th?th.offsetHeight:32)-4)/32));
 }
@@ -5015,36 +5023,37 @@ function psDetalhe(){
   let lado='';
   if(isAdmin()){
     const l=PS.data.filter(x=>x.sku===d.sku&&x.comp===PS.mes).sort((a,b)=>b.preco-a.preco);
-    lado=`<div style="font-weight:700;font-size:12.5px;margin:12px 0 2px">Lojas no mês — do maior ao menor preço</div>
-      <table class="ps-rk"><tbody>${l.map((x,i)=>`<tr${x.loja===PS.loja?' class="eu"':''}>
-        <td style="width:34px">${i+1}º</td><td>${x.loja}</td><td class="num">${fmtInt(x.quantidade)} un</td><td class="num" style="width:120px">${moneyHTML(x.preco,'104px')}</td></tr>`).join('')}</tbody></table>`;
+    const lin=(x,i)=>`<tr${x.loja===PS.loja?' class="eu"':''}><td style="width:28px">${i+1}º</td><td style="overflow:hidden;text-overflow:ellipsis;max-width:90px">${x.loja}</td>
+        <td class="num">${fmtInt(x.quantidade)} un</td><td class="num">R$ ${fmtNum2(x.preco)}</td></tr>`;
+    // 1 coluna até 6 lojas, 2 até 12, 3 acima disso — a caixa fica baixa e a tabela ganha linhas
+    const nc=l.length>12?3:l.length>6?2:1, por=Math.ceil(l.length/nc);
+    lado=`<div style="font-weight:700;font-size:12.5px;margin:2px 0 0">Lojas no mês — do maior ao menor preço</div>
+      <div class="ps-rk2" style="--nc:${nc}">${Array.from({length:nc},(_,k)=>`<table class="ps-rk"><tbody>${l.slice(k*por,(k+1)*por).map((x,i)=>lin(x,i+k*por)).join('')}</tbody></table>`).join('')}</div>`;
   } else lado=`<p style="font-size:12px;color:var(--ink-faint);margin:8px 0 0">A faixa é das ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês, contando esta.</p>`;
   el.innerHTML=`<div class="panel-head"><h2 title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||d.sku}</h2>
       <span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span></div>
+    <div class="ps-kpi">
+      ${kpi('Preço da loja',d.preco,c.rot,c.cor)}${kpi('Média da rede',d.rede_med)}
+      ${kpi('Menor da rede',d.rede_min,d.loja_min)}${kpi('Maior da rede',d.rede_max,d.loja_max)}
+    </div>
     <div class="ps-det">
       <div>
-        <div style="display:flex;gap:6px;margin-bottom:6px" id="psPer">${[[3,'3 meses'],[6,'6 meses'],[12,'12 meses']].map(([n,t])=>
+        <div style="display:flex;gap:6px;margin-bottom:4px" id="psPer">${[[3,'3 meses'],[6,'6 meses'],[12,'12 meses']].map(([n,t])=>
           `<button class="btn-tool${PS.per===n?' pri':''}" data-p="${n}">${t}</button>`).join('')}</div>
-        <svg id="psChart" style="width:100%;height:300px;display:block"></svg>
+        <svg id="psChart" style="width:100%;height:175px;display:block"></svg>
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:4px">
           <span><i style="display:inline-block;width:12px;height:3px;background:#13a89e;vertical-align:middle;margin-right:6px"></i>Preço da ${PS.loja}</span>
           <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média da rede</span>
           <span><i style="display:inline-block;width:12px;height:10px;background:#e3e9f2;vertical-align:middle;margin-right:6px"></i>Faixa da rede (menor a maior)</span></div>
       </div>
-      <div>
-        <div class="ps-kpi">
-          ${kpi('Preço da loja',d.preco,c.rot,c.cor)}${kpi('Média da rede',d.rede_med)}
-          ${kpi('Menor da rede',d.rede_min,d.loja_min)}${kpi('Maior da rede',d.rede_max,d.loja_max)}
-        </div>
-        ${lado}
-      </div>
+      <div>${lado}</div>
     </div>`;
   document.querySelectorAll('#psPer [data-p]').forEach(b=>b.onclick=()=>{PS.per=+b.dataset.p; psDetalhe();});
-  psGrafico();
+  psGrafico(); psAjustar();
 }
 function psGrafico(){
   const svg=document.getElementById('psChart'); if(!svg) return;
-  const W=svg.clientWidth||700,H=300,pl=60,pr=110,pt=20,pb=32;
+  const W=svg.clientWidth||700,H=175,pl=56,pr=104,pt=18,pb=24;
   const fim=PS.meses.indexOf(PS.mes), ini=Math.max(0,fim-PS.per+1), ms=PS.meses.slice(ini,fim+1);
   const pts=ms.map(m=>PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===m)||{comp:m});
   const vals=pts.flatMap(o=>[o.preco,o.rede_min,o.rede_max]).filter(v=>v!=null).map(Number);
