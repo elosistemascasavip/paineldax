@@ -978,8 +978,9 @@ td.col-rede{background:#fef7ea}
    1.11.2 · 29/12/2026 · Preço por SKU: filtro por situação (acima do maior, dentro da faixa, abaixo do menor)
    1.11.3 · 29/12/2026 · Preço por SKU: colunas "das outras lojas" e nome da loja do menor e do maior preço no painel
    1.11.4 · 29/12/2026 · Preço por SKU: seletor de loja do admin destacado
+   1.11.5 · 29/12/2026 · Preço por SKU: a faixa conta a própria loja (verde = maior preço, vermelho = menor)
    ============================================================ */
-const APP_VERSAO = '1.11.4';
+const APP_VERSAO = '1.11.5';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4824,22 +4825,24 @@ function pulmaoConsultaPinta(){
 /* ============================================================
    Tela: Preço por SKU — preço médio de venda de cada item, loja a loja,
    mês a mês (a planilha traz preço a partir de nov/26).
-   A faixa da rede (menor, média ponderada pela qtd, maior) é sempre das
-   OUTRAS lojas: a loja olhada fica de fora, senão nunca passaria do máximo.
-   Associado vê só o próprio preço e a faixa; nomes e preços das outras lojas
-   só o administrador. JIWI não vê (sem valores). Tudo vem de preco_sku().
+   A faixa da rede (menor, média ponderada pela qtd, maior) conta TODAS as
+   lojas, inclusive a olhada: verde = ela tem o maior preço, vermelho = o menor.
+   Associado vê a própria loja, a faixa e o nome da loja do menor/maior; o
+   ranking das lojas só o administrador. JIWI não vê (sem valores). Tudo vem de preco_sku().
    ============================================================ */
 const ICO_PS=`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f6fe0" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/><path d="M14 7h6v6"/></svg>`;
 const PS={data:[],prod:{},meses:[],mes:'',loja:null,sku:null,per:12,status:'',grupo:''};
-const PS_ST={acima:{rot:'Acima do maior preço',cor:'#1f9d55',bg:'#ddf3e6',tx:'#156b3a'},
-  dentro:{rot:'Dentro da faixa',cor:'#d9a400',bg:'#fff1d6',tx:'#7a5600'},
-  abaixo:{rot:'Abaixo do menor preço',cor:'#d0392b',bg:'#fde6e3',tx:'#a3241a'},
+const PS_ST={acima:{rot:'Maior preço da rede',cor:'#1f9d55',bg:'#ddf3e6',tx:'#156b3a'},
+  dentro:{rot:'Entre o menor e o maior',cor:'#d9a400',bg:'#fff1d6',tx:'#7a5600'},
+  abaixo:{rot:'Menor preço da rede',cor:'#d0392b',bg:'#fde6e3',tx:'#a3241a'},
   so:{rot:'Só esta loja vendeu',cor:'#8a94a6',bg:'#eef1f6',tx:'#5d6a7e'}};
-function psStatus(d){ if(!d.rede_lojas) return 'so';
-  return +d.preco>+d.rede_max?'acima':+d.preco<+d.rede_min?'abaixo':'dentro'; }
+// A faixa conta todas as lojas, inclusive a escolhida: verde = ela tem o maior
+// preço do mês, vermelho = tem o menor, amarelo = está entre os dois.
+function psStatus(d){ if((+d.rede_lojas||0)<=1) return 'so';
+  return +d.preco>=+d.rede_max?'acima':+d.preco<=+d.rede_min?'abaixo':'dentro'; }
 const psComp=d=>d.ano+'-'+String(d.mes).padStart(2,'0')+'-01';
 async function renderPrecoSku(){
-  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço das outras lojas da rede. Clique num item para ver o gráfico.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
+  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
   const body=document.getElementById('psBody');
   if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
   const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor')]);
@@ -4863,8 +4866,8 @@ async function renderPrecoSku(){
       <select class="selin" id="psMes">${PS.meses.map(m=>`<option value="${m}"${m===PS.mes?' selected':''}>${fmtComp(m)}</option>`).join('')}</select>
       <select class="selin" id="psGrupo"><option value="">Todos os grupos</option>${uniq(Object.values(PS.prod).map(p=>p.grupo).filter(Boolean)).sort().map(g=>`<option>${g}</option>`).join('')}</select>
       <select class="selin" id="psSit"><option value="">Todas as situações</option>
-        <option value="acima">Acima do maior preço</option><option value="dentro">Dentro da faixa</option>
-        <option value="abaixo">Abaixo do menor preço</option><option value="so">Só esta loja vendeu</option></select>
+        <option value="acima">Maior preço da rede</option><option value="dentro">Entre o menor e o maior</option>
+        <option value="abaixo">Menor preço da rede</option><option value="so">Só esta loja vendeu</option></select>
       <input type="search" id="psBusca" class="selin" placeholder="Buscar código ou descrição…" style="min-width:200px">
       <div class="grow"></div>
       <button class="btn-tool" id="psCSV">Exportar CSV</button>
@@ -4876,7 +4879,7 @@ async function renderPrecoSku(){
       <div class="tbl-scroll"><table><thead><tr>
         <th>SKU</th><th class="wide">Descrição</th><th>Grupo</th><th class="num">Qtd. Vendida <small>(un)</small></th>
         <th class="num">Preço da loja <small>(R$)</small></th>
-        <th class="num">Menor <small>(outras lojas · R$)</small></th><th class="num">Média <small>(outras lojas · R$)</small></th><th class="num">Maior <small>(outras lojas · R$)</small></th>
+        <th class="num">Menor da rede <small>(R$)</small></th><th class="num">Média da rede <small>(R$)</small></th><th class="num">Maior da rede <small>(R$)</small></th>
         <th class="num">vs média <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
       </tr></thead><tbody id="psRows"></tbody></table></div></div>
     <div class="panel" id="psDet"></div>`;
@@ -4892,14 +4895,12 @@ async function renderPrecoSku(){
   psRefresh();
 }
 function psAjuda(){
-  return `<p>O preço da loja é comparado com as <b>outras lojas</b> da rede que venderam o mesmo item no mês —
-    a própria loja fica de fora da conta.</p>
-    <ul><li><b style="color:#1f9d55">Verde</b> — acima do maior preço das outras lojas.</li>
-    <li><b style="color:#b08600">Amarelo</b> — dentro da faixa, entre o menor e o maior.</li>
-    <li><b style="color:#d0392b">Vermelho</b> — abaixo do menor preço das outras lojas.</li>
+  return `<p>O preço da loja é comparado com <b>todas as lojas</b> da rede que venderam o mesmo item no mês — a própria loja conta.</p>
+    <ul><li><b style="color:#1f9d55">Verde</b> — a loja tem o maior preço da rede.</li>
+    <li><b style="color:#b08600">Amarelo</b> — está entre o menor e o maior.</li>
+    <li><b style="color:#d0392b">Vermelho</b> — a loja tem o menor preço da rede.</li>
     <li><b>Cinza</b> — só esta loja vendeu o item no mês: não há com quem comparar.</li></ul>
-    <p>Por isso, quando a loja tem o menor preço da rede, a coluna "Menor das outras lojas" mostra o segundo menor — e a linha fica vermelha.</p>
-    <p>A <b>média</b> é ponderada pela quantidade: a loja que vendeu 30 un pesa mais que a que vendeu 1.</p>
+    <p>A <b>média da rede</b> é ponderada pela quantidade: a loja que vendeu 30 un pesa mais que a que vendeu 1.</p>
     <p>Preço médio = o que a loja informou na planilha de vendas. Loja que não informa preço não entra na faixa.</p>`;
 }
 function psLista(){
@@ -4912,10 +4913,10 @@ function psCols(){ return [
   {label:'SKU',get:d=>ref(d.sku)},{label:'Descrição',get:d=>(PS.prod[d.sku]||{}).descricao||''},
   {label:'Grupo',get:d=>(PS.prod[d.sku]||{}).grupo||''},{label:'Qtd. Vendida (un)',key:'quantidade'},
   {label:'Preço da loja (R$)',get:d=>Number(d.preco).toFixed(2)},
-  {label:'Menor das outras lojas (R$)',get:d=>d.rede_min!=null?Number(d.rede_min).toFixed(2):''},
+  {label:'Menor da rede (R$)',get:d=>d.rede_min!=null?Number(d.rede_min).toFixed(2):''},
   {label:'Loja do menor',get:d=>d.loja_min||''},
-  {label:'Média das outras lojas (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
-  {label:'Maior das outras lojas (R$)',get:d=>d.rede_max!=null?Number(d.rede_max).toFixed(2):''},
+  {label:'Média da rede (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
+  {label:'Maior da rede (R$)',get:d=>d.rede_max!=null?Number(d.rede_max).toFixed(2):''},
   {label:'Loja do maior',get:d=>d.loja_max||''},
   {label:'vs média (%)',get:d=>d.rede_med?csvPct(100*(d.preco/d.rede_med-1)):''},
   {label:'Situação',get:d=>PS_ST[d.st].rot}];
@@ -4955,7 +4956,7 @@ function psDetalhe(){
     lado=`<div style="font-weight:700;margin:12px 0 6px">Lojas no mês — do maior ao menor preço</div>
       <table class="densa"><tbody>${l.map((x,i)=>`<tr${x.loja===PS.loja?' style="font-weight:800;color:#1f6fe0"':''}>
         <td>${i+1}º ${x.loja}</td><td class="num">${fmtInt(x.quantidade)} un</td><td class="num">${moneyHTML(x.preco,'96px')}</td></tr>`).join('')}</tbody></table>`;
-  } else lado=`<p style="font-size:12.5px;color:var(--ink-faint);margin-top:12px">A faixa é das outras ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês.</p>`;
+  } else lado=`<p style="font-size:12.5px;color:var(--ink-faint);margin-top:12px">A faixa é das ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês, contando esta.</p>`;
   el.innerHTML=`<div class="panel-head"><h2>${p.descricao||d.sku}</h2><span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span></div>
     <div style="padding:12px 16px;display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:16px" class="ps-grid">
       <div>
@@ -4964,13 +4965,13 @@ function psDetalhe(){
         <svg id="psChart" style="width:100%;height:320px;display:block"></svg>
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:4px">
           <span><i style="display:inline-block;width:12px;height:3px;background:#13a89e;vertical-align:middle;margin-right:6px"></i>Preço da ${PS.loja}</span>
-          <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média das outras lojas</span>
-          <span><i style="display:inline-block;width:12px;height:10px;background:#e3e9f2;vertical-align:middle;margin-right:6px"></i>Faixa das outras lojas (menor a maior)</span></div>
+          <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média da rede</span>
+          <span><i style="display:inline-block;width:12px;height:10px;background:#e3e9f2;vertical-align:middle;margin-right:6px"></i>Faixa da rede (menor a maior)</span></div>
       </div>
       <div>
         <div class="statbar" style="flex-direction:column;gap:10px">
           <div class="s"><div class="n" style="color:${c.cor}">${moneyHTML(d.preco,'110px')}</div><div class="l">Preço da loja (R$) · <b style="color:${c.tx}">${c.rot}</b></div></div>
-          ${kpi('Média das outras lojas',d.rede_med)}${kpi('Menor das outras lojas',d.rede_min,d.loja_min)}${kpi('Maior das outras lojas',d.rede_max,d.loja_max)}
+          ${kpi('Média da rede',d.rede_med)}${kpi('Menor da rede',d.rede_min,d.loja_min)}${kpi('Maior da rede',d.rede_max,d.loja_max)}
         </div>${lado}
       </div></div>`;
   document.querySelectorAll('#psPer [data-p]').forEach(b=>b.onclick=()=>{PS.per=+b.dataset.p; psDetalhe();});
