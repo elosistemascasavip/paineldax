@@ -982,8 +982,9 @@ td.col-rede{background:#fef7ea}
    1.11.6 · 29/12/2026 · Aviso automático de versão nova no ar, com botão Atualizar agora
    1.11.7 · 29/12/2026 · Preço por SKU: tela inteira sem rolagem (paginação com setas), gráfico troca ao passar o mouse
    1.11.8 · 29/12/2026 · Preço por SKU: volta ao clique, caixa do item embaixo, colunas Loja do menor / Loja do maior, ranking alinhado
+   1.11.9 · 29/12/2026 · Preço por SKU: Média antes do vs méd.; colunas renomeadas Menor preço / Maior preço
    ============================================================ */
-const APP_VERSAO = '1.11.8';
+const APP_VERSAO = '1.11.9';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4907,11 +4908,11 @@ async function renderPrecoSku(){
         <span class="count" id="psCount"></span>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:122px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:112px"><col style="width:110px"><col style="width:84px">
+          <col style="width:122px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:108px">
         </colgroup><thead><tr>
           <th>SKU</th><th>Descrição</th><th class="num">Qtd <small>(un)</small></th>
           <th class="num">Preço da loja <small>(R$)</small></th>
-          <th class="num">Menor <small>(R$)</small></th><th>Loja do menor</th><th class="num">Média <small>(R$)</small></th><th class="num">Maior <small>(R$)</small></th><th>Loja do maior</th>
+          <th class="num">Menor <small>(R$)</small></th><th>Menor preço</th><th class="num">Maior <small>(R$)</small></th><th>Maior preço</th><th class="num">Média <small>(R$)</small></th>
           <th class="num">vs méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
         </tr></thead><tbody id="psRows"></tbody></table></div></div>
       <div class="panel" id="psDet"></div>
@@ -4949,10 +4950,10 @@ function psCols(){ return [
   {label:'Grupo',get:d=>(PS.prod[d.sku]||{}).grupo||''},{label:'Qtd. Vendida (un)',key:'quantidade'},
   {label:'Preço da loja (R$)',get:d=>Number(d.preco).toFixed(2)},
   {label:'Menor da rede (R$)',get:d=>d.rede_min!=null?Number(d.rede_min).toFixed(2):''},
-  {label:'Loja do menor',get:d=>d.loja_min||''},
-  {label:'Média da rede (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
+  {label:'Menor preço (loja)',get:d=>d.loja_min||''},
   {label:'Maior da rede (R$)',get:d=>d.rede_max!=null?Number(d.rede_max).toFixed(2):''},
-  {label:'Loja do maior',get:d=>d.loja_max||''},
+  {label:'Maior preço (loja)',get:d=>d.loja_max||''},
+  {label:'Média da rede (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
   {label:'vs média (%)',get:d=>d.rede_med?csvPct(100*(d.preco/d.rede_med-1)):''},
   {label:'Situação',get:d=>PS_ST[d.st].rot}];
 }
@@ -4994,8 +4995,8 @@ function psRefresh(){
       <td class="num">${fmtInt(d.quantidade)}</td>
       <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:800;border-radius:7px;padding:1px 5px">${moneyHTML(d.preco,'100px')}</span></td>
       <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'96px'):'—'}</td><td class="lj" title="${d.loja_min||''}">${d.loja_min||'—'}</td>
-      <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'96px'):'—'}</td>
       <td class="num">${d.rede_max!=null?moneyHTML(d.rede_max,'96px'):'—'}</td><td class="lj" title="${d.loja_max||''}">${d.loja_max||'—'}</td>
+      <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'96px'):'—'}</td>
       <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td></tr>`;}).join('')
     || '<tr><td colspan="10" class="empty">Nenhum item no filtro.</td></tr>';
   psDetalhe();
