@@ -370,7 +370,8 @@ td.num,th.num,.statbar .n{font-variant-numeric:tabular-nums}
 .pres-grid>.panel>.map-wrap{flex:1;display:flex;padding:12px}
 #presMap>svg.brmap{width:100%;height:100%;display:block}
 .dim-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:760px){.dim-grid{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .ps-grid{grid-template-columns:minmax(0,1fr)!important}.dim-grid{grid-template-columns:1fr}}
 .rankrow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:5px 0;border-bottom:1px solid #f1f3f8;font-size:13px}
 .rankrow:last-child{border-bottom:none}
 .rankrow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -815,6 +816,10 @@ td.col-rede{background:#fef7ea}
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
         Preço médio
       </div>
+      <div class="nav-item" data-route="precosku">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/><path d="M14 7h6v6"/></svg>
+        Preço por SKU
+      </div>
       <div class="nav-item" data-route="presenca">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
         Presença Casa VIP
@@ -968,9 +973,11 @@ td.col-rede{background:#fef7ea}
    1.10.5 · 27/10/2026 · Curva ABC: colunas Loja/ABC · Loja/Grupo · DDV · Rede/ABC · Rede/Grupo
    1.10.6 · 27/10/2026 · Impressões: R$ em formato contábil, milhar e % com vírgula; Preço médio com unidades
    1.10.7 · 12/11/2026 · Ruptura conta todo o mix com Estoque SP zero, inclusive classe D (sem venda)
+   1.11.0 · 29/12/2026 · Preço por SKU: preço médio da loja x faixa da rede, mês a mês (planilha nova com preço por loja)
+   1.11.1 · 29/12/2026 · Carga de vendas só inclui: mês, preço e SKU já gravados nunca são apagados nem alterados
    ============================================================ */
-const APP_VERSAO = '1.10.7';
-const APP_DATA   = '12/11/2026';
+const APP_VERSAO = '1.11.1';
+const APP_DATA   = '29/12/2026';
 
 /* ============================================================
    Config — projeto Supabase (chave publicável, protegida por RLS)
@@ -990,7 +997,7 @@ const CELULAR = () => { try{ return window.matchMedia('(max-width:760px)').match
 const podeVendas = () => perfil && ['admin','casavip_vendas'].includes(perfil.papel);
 // JIWI enxerga só quantidade: nada de faturamento, preço médio ou R$.
 const semValores = () => !!perfil && perfil.papel==='jiwi_estoque';
-const ROTAS_FINANCEIRAS = ['precomedio'];
+const ROTAS_FINANCEIRAS = ['precomedio','precosku'];
 // Sugestao de reposicao e da rede inteira (a JIWI atende todos): so admin e JIWI.
 const podeReposicao = () => !!perfil && ['admin','jiwi_estoque'].includes(perfil.papel);
 const ROTAS_REPOSICAO = ['reposicao'];
@@ -1691,7 +1698,7 @@ const ROTA_LABEL={importar:'Importar planilhas', historico:'Histórico de cargas
   cobertura:'Cobertura da base', abc:'Curva ABC', oportunidades:'Oportunidades',
   vendas:'Vendas por loja', pulmao:'Estoque SP', zonas:'Rupturas e excessos', reposicao:'Sugestão de reposição',
   ruptura:'Cobertura de estoque',
-  precomedio:'Preço médio', presenca:'Presença Casa VIP', produtos:'Produtos',
+  precomedio:'Preço médio', precosku:'Preço por SKU', presenca:'Presença Casa VIP', produtos:'Produtos',
   lojas:'Lojas', usuarios:'Usuários', pendencias:'Pendências', grupos:'Grupos',
   linhas:'Linhas', cores:'Cores', sobre:'Sobre', perguntar:'Perguntar',
   log:'Log do Sistema'};
@@ -1742,6 +1749,7 @@ async function route(r){
   if(r==='vendas') return renderVendas();
   if(r==='presenca') return renderPresenca();
   if(r==='precomedio') return renderPrecoMedio();
+  if(r==='precosku') return renderPrecoSku();
   if(r==='pendencias') return renderPendencias();
   if(r==='usuarios') return renderUsuarios();
   if(r==='sobre') return renderSobre();
@@ -1925,9 +1933,13 @@ function parseVendas(wb){
     const cDesc=pickColD(D,[c=>c.includes('descricao')]);
     const cCat=pickColD(D,[c=>c.includes('categoria')]);
     const lojaCols=[];
+    // Planilha nova (nov/26+): cada loja tem duas colunas, "Qtde Vendida" e
+    // "Preço Médio Vendas" (linha logo abaixo do cabeçalho). No fim vêm
+    // Menor/Maior preço e Associado — resumos da planilha, não são lojas.
+    const S=(rows[hr+1]||[]).map(deacc);
     H.forEach((h,i)=>{
-      if(i>cDesc && h!=null && String(h).trim()!=='' && !/total|vendas|particip|%/.test(D[i]))
-        lojaCols.push({i,nome:String(h).trim()});
+      if(i>cDesc && h!=null && String(h).trim()!=='' && !/total|vendas|particip|%|menor|maior|associado|preco/.test(D[i]))
+        lojaCols.push({i,nome:String(h).trim(),iPreco:(S[i+1]||'').includes('preco')?i+1:-1});
     });
     return {hr,H,cSku,cDesc,cCat,lojaCols};
   }
@@ -1978,7 +1990,10 @@ function parseVendas(wb){
       for(const lc of lojaCols){
         const q=toNum(row[lc.i]);
         if(!q) continue;
-        vendas.push({sku_origem:sku,loja_origem:lc.nome,ano,mes,quantidade:q});
+        // valor = qtd x preco medio; sem preco informado fica vazio (nao e zero)
+        const pr=lc.iPreco>=0?toNum(row[lc.iPreco]):0;
+        if(pr>0) detalhe.comPreco=(detalhe.comPreco||0)+1;
+        vendas.push({sku_origem:sku,loja_origem:lc.nome,ano,mes,quantidade:q,valor:pr>0?Math.round(q*pr*100)/100:null});
         lojasSet.add(lc.nome); mesTem=true;
       }
     }
@@ -2218,11 +2233,11 @@ async function aplicarVendas(){
   const btn=document.getElementById('btnAplicar');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Aplicando…';
   try{
-    // 1. catálogo -> produtos (upsert)
+    // 1. catálogo -> produtos: só inclui SKU novo; cadastro existente não é alterado
     if(p.catalogo.length){
       logln('Gravando catálogo…');
       for(let i=0;i<p.catalogo.length;i+=500){
-        const {error}=await sb.from('produtos').upsert(p.catalogo.slice(i,i+500),{onConflict:'sku'});
+        const {error}=await sb.from('produtos').upsert(p.catalogo.slice(i,i+500),{onConflict:'sku',ignoreDuplicates:true});
         if(error) throw error;
         logln(`  produtos: ${Math.min(i+500,p.catalogo.length)}/${p.catalogo.length}`);
       }
@@ -2236,7 +2251,7 @@ async function aplicarVendas(){
     logln('Enviando linhas para staging…');
     await chunkInsert('vendas_staging',p.vendas,3000,v=>({
       importacao_id:imp.id,sku_origem:v.sku_origem,loja_origem:v.loja_origem,
-      ano:v.ano,mes:v.mes,quantidade:v.quantidade}));
+      ano:v.ano,mes:v.mes,quantidade:v.quantidade,valor:v.valor??null}));
     if(p.faturamento && p.faturamento.length){
       logln('Enviando faturamento por loja/mês…');
       await chunkInsert('faturamento_staging',p.faturamento,2000,f=>({
@@ -2250,7 +2265,7 @@ async function aplicarVendas(){
       if(es) throw es; logln(`  ${sem.lojas_criadas} lojas criadas`);
     }
     // 4. aplicar
-    logln('Consolidando (substituindo períodos)…');
+    logln('Incluindo o que é novo (nada já gravado é apagado)…');
     const {data:res,error:e2}=await sb.rpc('aplicar_import_vendas',{p_importacao_id:imp.id,p_forcar:false});
     if(e2) throw e2;
     if(res.status==='abortado' && res.motivo==='queda_maior_que_30pct'){
@@ -2275,8 +2290,10 @@ function finalizarImport(res){
   area.innerHTML=`<div class="review">
     <h4>Importação concluída</h4>
     <div class="kv">
-      <b>Períodos atualizados</b><span>${(res.periodos_substituidos||[]).map(p=>fmtComp(String(p).slice(0,4)+'-'+String(p).slice(4))).join(', ')}</span>
-      <b>Linhas gravadas</b><span>${fmtInt(res.linhas_gravadas)}</span>
+      <b>Meses novos incluídos</b><span>${(res.periodos_novos||[]).map(p=>fmtComp(String(p).slice(0,4)+'-'+String(p).slice(4))).join(', ')||'nenhum'}</span>
+      <b>Meses já na base (mantidos)</b><span>${(res.periodos_mantidos||[]).map(p=>fmtComp(String(p).slice(0,4)+'-'+String(p).slice(4))).join(', ')||'—'}</span>
+      <b>Linhas de venda incluídas</b><span>${fmtInt(res.linhas_gravadas)}</span>
+      <b>Preços por SKU incluídos</b><span>${fmtInt(res.precos_gravados||0)}</span>
     </div>
     <div class="chips">${rej}</div>
     ${res.linhas_rejeitadas>0?'<div class="notice warn" style="margin:0 0 14px">Linhas rejeitadas ficaram registradas para revisão (loja não mapeada ou SKU fora do catálogo).</div>':''}
@@ -4272,7 +4289,7 @@ async function renderPrecoMedio(){
       </tr></thead><tbody id="pmRows"></tbody></table></div></div>
     <div style="margin-top:10px;font-size:12px;color:var(--ink-faint)">
       O faturamento vem totalizado por loja/mês, então o preço médio não se abre por produto —
-      isso virá com a tabela de preço por SKU.</div>`;
+      o preço de cada produto está em <b>Preço por SKU</b>.</div>`;
   document.getElementById('pmReg').onchange=e=>{PM.regiao=e.target.value; pmRefresh();};
   document.getElementById('pmBusca').oninput=pmRefresh;
   document.getElementById('pmOrd').onchange=pmRefresh;
@@ -4800,6 +4817,183 @@ function pulmaoConsultaPinta(){
         zero?'sem saldo':fmtInt(d.estoque)}</td></tr>`;}).join('')}
     </tbody></table></div></div>`;
 }
+
+/* ============================================================
+   Tela: Preço por SKU — preço médio de venda de cada item, loja a loja,
+   mês a mês (a planilha traz preço a partir de nov/26).
+   A faixa da rede (menor, média ponderada pela qtd, maior) é sempre das
+   OUTRAS lojas: a loja olhada fica de fora, senão nunca passaria do máximo.
+   Associado vê só o próprio preço e a faixa; nomes e preços das outras lojas
+   só o administrador. JIWI não vê (sem valores). Tudo vem de preco_sku().
+   ============================================================ */
+const ICO_PS=`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f6fe0" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/><path d="M14 7h6v6"/></svg>`;
+const PS={data:[],prod:{},meses:[],mes:'',loja:null,sku:null,per:12,status:'',grupo:''};
+const PS_ST={acima:{rot:'Acima do maior preço',cor:'#1f9d55',bg:'#ddf3e6',tx:'#156b3a'},
+  dentro:{rot:'Dentro da faixa',cor:'#d9a400',bg:'#fff1d6',tx:'#7a5600'},
+  abaixo:{rot:'Abaixo do menor preço',cor:'#d0392b',bg:'#fde6e3',tx:'#a3241a'},
+  so:{rot:'Só esta loja vendeu',cor:'#8a94a6',bg:'#eef1f6',tx:'#5d6a7e'}};
+function psStatus(d){ if(!d.rede_lojas) return 'so';
+  return +d.preco>+d.rede_max?'acima':+d.preco<+d.rede_min?'abaixo':'dentro'; }
+const psComp=d=>d.ano+'-'+String(d.mes).padStart(2,'0')+'-01';
+async function renderPrecoSku(){
+  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço das outras lojas da rede. Clique num item para ver o gráfico.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
+  const body=document.getElementById('psBody');
+  if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
+  const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor')]);
+  if(r.error){ body.innerHTML=`<div class="notice warn">${r.error.message}</div>`; return; }
+  PS.data=(r.data||[]).map(d=>({...d,comp:psComp(d),st:psStatus(d)}));
+  PS.prod={}; ((pr&&pr.data)||pr||[]).forEach(p=>{PS.prod[p.sku]=p;});
+  if(!PS.data.length){ body.innerHTML=`<div class="panel"><div class="empty"><div class="big">Sem preço carregado</div>
+    O preço médio por SKU vem da planilha de vendas a partir de nov/2026. Importe a planilha em Dados › Importar planilhas.</div></div>`; return; }
+  PS.meses=uniq(PS.data.map(d=>d.comp)).sort();
+  if(!PS.meses.includes(PS.mes)) PS.mes=PS.meses[PS.meses.length-1];
+  const lojas=uniq(PS.data.map(d=>d.loja)).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  if(!lojas.includes(PS.loja)){ // a loja com mais itens no mes mais recente
+    const c={}; PS.data.filter(d=>d.comp===PS.mes).forEach(d=>c[d.loja]=(c[d.loja]||0)+1);
+    PS.loja=lojas.slice().sort((a,b)=>(c[b]||0)-(c[a]||0))[0]; }
+  const adm=isAdmin();
+  body.innerHTML=`
+    <div class="tools">
+      ${adm?`<select class="selin" id="psLoja">${lojas.map(l=>`<option${l===PS.loja?' selected':''}>${l}</option>`).join('')}</select>`
+           :`<span style="font-weight:700">${PS.loja}</span>`}
+      <select class="selin" id="psMes">${PS.meses.map(m=>`<option value="${m}"${m===PS.mes?' selected':''}>${fmtComp(m)}</option>`).join('')}</select>
+      <select class="selin" id="psGrupo"><option value="">Todos os grupos</option>${uniq(Object.values(PS.prod).map(p=>p.grupo).filter(Boolean)).sort().map(g=>`<option>${g}</option>`).join('')}</select>
+      <input type="search" id="psBusca" class="selin" placeholder="Buscar código ou descrição…" style="min-width:200px">
+      <div class="grow"></div>
+      <button class="btn-tool" id="psCSV">Exportar CSV</button>
+      <button class="btn-tool" id="psPrint">Imprimir</button>
+    </div>
+    <div id="psStats"></div>
+    <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Itens vendidos no mês</h2>
+      <span class="count" id="psCount"></span></div>
+      <div class="tbl-scroll"><table><thead><tr>
+        <th>SKU</th><th class="wide">Descrição</th><th>Grupo</th><th class="num">Qtd. Vendida <small>(un)</small></th>
+        <th class="num">Preço da loja <small>(R$)</small></th>
+        <th class="num">Menor da rede <small>(R$)</small></th><th class="num">Média da rede <small>(R$)</small></th><th class="num">Maior da rede <small>(R$)</small></th>
+        <th class="num">vs média <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
+      </tr></thead><tbody id="psRows"></tbody></table></div></div>
+    <div class="panel" id="psDet"></div>`;
+  const $=id=>document.getElementById(id);
+  if($('psLoja')) $('psLoja').onchange=e=>{PS.loja=e.target.value; PS.sku=null; psRefresh();};
+  $('psMes').onchange=e=>{PS.mes=e.target.value; psRefresh();};
+  $('psGrupo').onchange=e=>{PS.grupo=e.target.value; psRefresh();};
+  $('psBusca').oninput=psRefresh;
+  $('psCSV').onclick=()=>exportCSV('preco_por_sku',psCols(),psLista());
+  $('psPrint').onclick=()=>printTabela('Preço por SKU — '+PS.loja+' · '+fmtComp(PS.mes),psCols().map(c=>({...c,num:/Qtd|R\$|%/.test(c.label)})),psLista());
+  $('psRows').onclick=e=>{const tr=e.target.closest('tr[data-s]'); if(!tr) return; PS.sku=tr.dataset.s; psRefresh();};
+  psRefresh();
+}
+function psAjuda(){
+  return `<p>O preço da loja é comparado com as <b>outras lojas</b> da rede que venderam o mesmo item no mês —
+    a própria loja fica de fora da conta.</p>
+    <ul><li><b style="color:#1f9d55">Verde</b> — acima do maior preço das outras lojas.</li>
+    <li><b style="color:#b08600">Amarelo</b> — dentro da faixa, entre o menor e o maior.</li>
+    <li><b style="color:#d0392b">Vermelho</b> — abaixo do menor preço das outras lojas.</li>
+    <li><b>Cinza</b> — só esta loja vendeu o item no mês: não há com quem comparar.</li></ul>
+    <p>A <b>média da rede</b> é ponderada pela quantidade: a loja que vendeu 30 un pesa mais que a que vendeu 1.</p>
+    <p>Preço médio = o que a loja informou na planilha de vendas. Loja que não informa preço não entra na faixa.</p>`;
+}
+function psLista(){
+  const q=deacc(valOf('psBusca')||'');
+  return PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes).filter(d=>{const p=PS.prod[d.sku]||{};
+    return (!PS.grupo||p.grupo===PS.grupo)&&(!PS.status||d.st===PS.status)&&(!q||deacc(d.sku+' '+(p.descricao||'')).includes(q));})
+    .sort((a,b)=>(+b.quantidade)-(+a.quantidade)||a.sku.localeCompare(b.sku));
+}
+function psCols(){ return [
+  {label:'SKU',get:d=>ref(d.sku)},{label:'Descrição',get:d=>(PS.prod[d.sku]||{}).descricao||''},
+  {label:'Grupo',get:d=>(PS.prod[d.sku]||{}).grupo||''},{label:'Qtd. Vendida (un)',key:'quantidade'},
+  {label:'Preço da loja (R$)',get:d=>Number(d.preco).toFixed(2)},
+  {label:'Menor da rede (R$)',get:d=>d.rede_min!=null?Number(d.rede_min).toFixed(2):''},
+  {label:'Média da rede (R$)',get:d=>d.rede_med!=null?Number(d.rede_med).toFixed(2):''},
+  {label:'Maior da rede (R$)',get:d=>d.rede_max!=null?Number(d.rede_max).toFixed(2):''},
+  {label:'vs média (%)',get:d=>d.rede_med?csvPct(100*(d.preco/d.rede_med-1)):''},
+  {label:'Situação',get:d=>PS_ST[d.st].rot}];
+}
+function psRefresh(){
+  const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
+  const cnt=k=>base.filter(d=>d.st===k).length;
+  document.getElementById('psStats').innerHTML=`<div class="statbar">${['acima','dentro','abaixo','so'].map(k=>
+    `<div class="s" style="cursor:pointer${PS.status===k?';outline:2px solid '+PS_ST[k].cor+';border-radius:8px;padding:0 6px':''}" data-k="${k}">
+      <div class="n" style="color:${PS_ST[k].cor}">${fmtInt(cnt(k))}</div><div class="l">${PS_ST[k].rot} (SKUs)</div></div>`).join('')}
+    ${PS.status?'<div class="s" style="cursor:pointer;align-self:center" data-k=""><div class="l">✕ limpar filtro</div></div>':''}</div>`;
+  document.querySelectorAll('#psStats [data-k]').forEach(el=>el.onclick=()=>{PS.status=PS.status===el.dataset.k?'':el.dataset.k; psRefresh();});
+  const l=psLista();
+  if(!PS.sku||!base.some(d=>d.sku===PS.sku)) PS.sku=(l[0]||base[0]||{}).sku||null;
+  document.getElementById('psCount').textContent=fmtInt(l.length)+' SKUs · '+PS.loja+' · '+fmtComp(PS.mes);
+  document.getElementById('psRows').innerHTML=l.map(d=>{const p=PS.prod[d.sku]||{}, c=PS_ST[d.st];
+    const vs=d.rede_med?100*(d.preco/d.rede_med-1):null;
+    return `<tr data-s="${d.sku}" style="cursor:pointer${d.sku===PS.sku?';background:#eaf2ff':''}">
+      <td>${ref(d.sku)}</td><td class="desc" title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td><td>${p.grupo||'—'}</td>
+      <td class="num">${fmtInt(d.quantidade)}</td>
+      <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:800;border-radius:8px;padding:2px 6px">${moneyHTML(d.preco,'96px')}</span></td>
+      <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'96px'):'—'}</td><td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'96px'):'—'}</td><td class="num">${d.rede_max!=null?moneyHTML(d.rede_max,'96px'):'—'}</td>
+      <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td></tr>`;}).join('')
+    || '<tr><td colspan="9" class="empty">Nenhum item no filtro.</td></tr>';
+  psDetalhe();
+}
+function psDetalhe(){
+  const el=document.getElementById('psDet'); if(!el) return;
+  const d=PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===PS.mes);
+  if(!d){ el.innerHTML='<div class="empty">Clique num item para ver o gráfico.</div>'; return; }
+  const p=PS.prod[d.sku]||{}, c=PS_ST[d.st];
+  const kpi=(t,v,cor)=>`<div class="s"><div class="n"${cor?` style="color:${cor}"`:''}>${v!=null?moneyHTML(v,'110px'):'—'}</div><div class="l">${t} (R$)</div></div>`;
+  let lado='';
+  if(isAdmin()){
+    const l=PS.data.filter(x=>x.sku===d.sku&&x.comp===PS.mes).sort((a,b)=>b.preco-a.preco);
+    lado=`<div style="font-weight:700;margin:12px 0 6px">Lojas no mês — do maior ao menor preço</div>
+      <table class="densa"><tbody>${l.map((x,i)=>`<tr${x.loja===PS.loja?' style="font-weight:800;color:#1f6fe0"':''}>
+        <td>${i+1}º ${x.loja}</td><td class="num">${fmtInt(x.quantidade)} un</td><td class="num">${moneyHTML(x.preco,'96px')}</td></tr>`).join('')}</tbody></table>`;
+  } else lado=`<p style="font-size:12.5px;color:var(--ink-faint);margin-top:12px">A faixa é das outras ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês. Os nomes e os preços de cada loja não aparecem.</p>`;
+  el.innerHTML=`<div class="panel-head"><h2>${p.descricao||d.sku}</h2><span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span></div>
+    <div style="padding:12px 16px;display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:16px" class="ps-grid">
+      <div>
+        <div style="display:flex;gap:8px;margin-bottom:6px" id="psPer">${[[3,'3 meses'],[6,'6 meses'],[12,'12 meses']].map(([n,t])=>
+          `<button class="btn-tool${PS.per===n?' pri':''}" data-p="${n}">${t}</button>`).join('')}</div>
+        <svg id="psChart" style="width:100%;height:320px;display:block"></svg>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:4px">
+          <span><i style="display:inline-block;width:12px;height:3px;background:#13a89e;vertical-align:middle;margin-right:6px"></i>Preço da ${PS.loja}</span>
+          <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média da rede</span>
+          <span><i style="display:inline-block;width:12px;height:10px;background:#e3e9f2;vertical-align:middle;margin-right:6px"></i>Faixa da rede (menor a maior)</span></div>
+      </div>
+      <div>
+        <div class="statbar" style="flex-direction:column;gap:10px">
+          <div class="s"><div class="n" style="color:${c.cor}">${moneyHTML(d.preco,'110px')}</div><div class="l">Preço da loja (R$) · <b style="color:${c.tx}">${c.rot}</b></div></div>
+          ${kpi('Média da rede',d.rede_med)}${kpi('Menor da rede',d.rede_min)}${kpi('Maior da rede',d.rede_max)}
+        </div>${lado}
+      </div></div>`;
+  document.querySelectorAll('#psPer [data-p]').forEach(b=>b.onclick=()=>{PS.per=+b.dataset.p; psDetalhe();});
+  psGrafico();
+}
+function psGrafico(){
+  const svg=document.getElementById('psChart'); if(!svg) return;
+  const W=svg.clientWidth||700,H=320,pl=60,pr=100,pt=20,pb=32;
+  const fim=PS.meses.indexOf(PS.mes), ini=Math.max(0,fim-PS.per+1), ms=PS.meses.slice(ini,fim+1);
+  const pts=ms.map(m=>PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===m)||{comp:m});
+  const vals=pts.flatMap(o=>[o.preco,o.rede_min,o.rede_max]).filter(v=>v!=null).map(Number);
+  if(!vals.length){ svg.innerHTML=''; return; }
+  let lo=Math.min(...vals),hi=Math.max(...vals); const pad=(hi-lo)*0.15||Math.max(1,hi*0.05); lo=Math.max(0,lo-pad); hi+=pad;
+  const N=ms.length, X=k=>N<=1?(pl+(W-pl-pr)/2):pl+(W-pl-pr)*k/(N-1), Y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo));
+  const grade=[0,.25,.5,.75,1].map(f=>{const v=lo+(hi-lo)*f,y=Y(v);
+    return `<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#eef1f6"/><text x="${pl-8}" y="${y+4}" text-anchor="end" font-size="12" fill="#5d6a7e">${fmtInt(Math.round(v))}</text>`;}).join('');
+  const rb=pts.map((o,k)=>({o,k})).filter(z=>z.o.rede_min!=null);
+  const band=rb.length>1?`<polygon points="${rb.map(z=>X(z.k)+','+Y(+z.o.rede_max)).join(' ')} ${rb.slice().reverse().map(z=>X(z.k)+','+Y(+z.o.rede_min)).join(' ')}" fill="#e3e9f2"/>`
+    : rb.map(z=>`<rect x="${X(z.k)-14}" y="${Y(+z.o.rede_max)}" width="28" height="${Math.max(2,Y(+z.o.rede_min)-Y(+z.o.rede_max))}" rx="4" fill="#e3e9f2"/>`).join('');
+  const med=rb.length>1?`<polyline points="${rb.map(z=>X(z.k)+','+Y(+z.o.rede_med)).join(' ')}" fill="none" stroke="#8a94a6" stroke-width="2" stroke-dasharray="6 5"/>`
+    : rb.map(z=>`<line x1="${X(z.k)-18}" x2="${X(z.k)+18}" y1="${Y(+z.o.rede_med)}" y2="${Y(+z.o.rede_med)}" stroke="#8a94a6" stroke-width="2" stroke-dasharray="4 3"/>`).join('');
+  const lp=pts.map((o,k)=>o.preco!=null?{x:X(k),y:Y(+o.preco)}:null).filter(Boolean);
+  let d=''; lp.forEach((q,k)=>{ d+=k?` H${q.x} V${q.y}`:`M${q.x} ${q.y}`; });
+  const area=lp.length>1?`<path d="${d} V${H-pb} H${lp[0].x} Z" fill="#13a89e" fill-opacity=".12"/>`:'';
+  const eixo=ms.map((m,k)=>(N<=6||(N-1-k)%2===0)?`<text x="${X(k)}" y="${H-10}" text-anchor="${N>1&&k===0?'start':N>1&&k===N-1?'end':'middle'}" font-size="12.5" fill="#5d6a7e">${fmtComp(m)}</text>`:'').join('');
+  const u=pts[pts.length-1], cor=u.preco!=null?PS_ST[psStatus(u)].cor:'#13a89e', ul=lp[lp.length-1];
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=grade+band+med+area+(lp.length>1?`<path d="${d}" fill="none" stroke="#13a89e" stroke-width="3" stroke-linejoin="round"/>`:'')
+    +lp.map(q=>`<circle cx="${q.x}" cy="${q.y}" r="4" fill="#13a89e"/>`).join('')
+    +(ul&&u.preco!=null?`<circle cx="${ul.x}" cy="${ul.y}" r="7" fill="${cor}" stroke="#fff" stroke-width="3"/>
+      <text x="${ul.x+12}" y="${ul.y-4}" font-size="15" font-weight="800" fill="${cor}">R$ ${fmtNum2(u.preco)}</text>
+      <text x="${ul.x+12}" y="${ul.y+13}" font-size="12" fill="#5d6a7e">${fmtComp(PS.mes)}</text>`:'')+eixo
+    +(N<=1?`<text x="${pl}" y="${pt+4}" font-size="12" fill="#5d6a7e">Só há preço de ${fmtComp(ms[0])} até agora — a linha mês a mês aparece com os próximos meses.</text>`:'');
+}
+window.addEventListener('resize',()=>{ if(current==='precosku') psGrafico(); });
 
 /* ============================================================
    Tela: Rupturas e excessos — a foto de hoje do Estoque SP
