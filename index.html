@@ -979,8 +979,9 @@ td.col-rede{background:#fef7ea}
    1.11.3 · 29/12/2026 · Preço por SKU: colunas "das outras lojas" e nome da loja do menor e do maior preço no painel
    1.11.4 · 29/12/2026 · Preço por SKU: seletor de loja do admin destacado
    1.11.5 · 29/12/2026 · Preço por SKU: a faixa conta a própria loja (verde = maior preço, vermelho = menor)
+   1.11.6 · 29/12/2026 · Aviso automático de versão nova no ar, com botão Atualizar agora
    ============================================================ */
-const APP_VERSAO = '1.11.5';
+const APP_VERSAO = '1.11.6';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -6978,7 +6979,27 @@ sb.auth.onAuthStateChange(()=>{});
     const h=(location.hash||'').replace('#','');
     route(ROTA_LABEL[h] ? h : 'importar');
   }
+  verificarVersao(); setInterval(verificarVersao, 15*60*1000);
 })();
+
+/* Versão nova no ar: o navegador pode continuar com a página antiga em cache.
+   Lê o index.html publicado (sem cache) e, se a versão for outra, avisa com um
+   botão que recarrega buscando o arquivo novo. */
+async function verificarVersao(){
+  try{
+    if(location.protocol==='file:') return;
+    const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});
+    if(!r.ok) return;
+    const m=(await r.text()).match(/const APP_VERSAO = '([^']+)'/);
+    if(!m || m[1]===APP_VERSAO || document.getElementById('avisoVersao')) return;
+    const d=document.createElement('div'); d.id='avisoVersao';
+    d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#14315f;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;font-size:14px;max-width:calc(100% - 32px)';
+    d.innerHTML='<span>Há uma versão nova do sistema (<b>'+m[1]+'</b>). Você está na '+APP_VERSAO+'.</span>'
+      +'<button style="background:#fff;color:#14315f;border:0;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer">Atualizar agora</button>';
+    d.querySelector('button').onclick=()=>{ location.replace(location.pathname+'?v='+Date.now()+location.hash); };
+    document.body.appendChild(d);
+  }catch(e){}
+}
 </script>
 </body>
 </html>
