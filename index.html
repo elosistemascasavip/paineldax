@@ -985,8 +985,9 @@ td.col-rede{background:#fef7ea}
    1.11.9 · 29/12/2026 · Preço por SKU: Média antes do vs méd.; colunas renomeadas Menor preço / Maior preço
    1.11.10 · 29/12/2026 · Preço por SKU: lista contínua (sem páginas) com cabeçalho travado; coluna Preço Loja vs Méd. (%)
    1.11.11 · 29/12/2026 · Preço por SKU: tabela e caixa do item juntas numa tela só
+   1.11.12 · 29/12/2026 · Preço por SKU: detalhes do item em janela (pop-up) ao clicar; tabela usa a tela toda
    ============================================================ */
-const APP_VERSAO = '1.11.11';
+const APP_VERSAO = '1.11.12';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4848,7 +4849,7 @@ function psStatus(d){ if((+d.rede_lojas||0)<=1) return 'so';
   return +d.preco>=+d.rede_max?'acima':+d.preco<=+d.rede_min?'abaixo':'dentro'; }
 const psComp=d=>d.ano+'-'+String(d.mes).padStart(2,'0')+'-01';
 async function renderPrecoSku(){
-  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
+  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico e os detalhes.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
   const body=document.getElementById('psBody');
   if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
   const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor')]);
@@ -4880,7 +4881,7 @@ async function renderPrecoSku(){
       .ps-pg{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-faint)}
       .ps-pg button{min-width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-weight:800}
       .ps-pg button:disabled{opacity:.35;cursor:default}
-      .ps-det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:8px 16px 10px}
+      .ps-det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;padding:8px 16px 10px}
       .ps-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 16px 0}
       .ps-rk2{display:grid;grid-template-columns:repeat(var(--nc,2),minmax(0,1fr));column-gap:12px;align-items:start}
       #psStats .statbar{padding:6px 14px;margin-bottom:10px}#psStats .statbar .n{font-size:17px}
@@ -4891,6 +4892,11 @@ async function renderPrecoSku(){
       .ps-rk td.num{text-align:right}
       .ps-rk tr.eu td{font-weight:800;color:#1f6fe0;background:#eef4ff}
       @media(max-width:1000px){.ps-det{grid-template-columns:minmax(0,1fr)}}
+      .ps-modal{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;padding:16px}
+      .ps-modal[hidden]{display:none}
+      .ps-modal-bg{position:absolute;inset:0;background:rgba(15,25,45,.45)}
+      .ps-modal-box{position:relative;width:min(1180px,100%);max-height:calc(100vh - 32px);overflow:auto;margin:0;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+      .ps-fechar{border:0;background:#eef1f6;border-radius:8px;width:34px;height:34px;font-size:18px;cursor:pointer;margin-left:10px}
       @media(max-width:760px){.ps-wrap>.panel{overflow:visible}.ps-tab{overflow:auto}}
     </style>
     <div class="tools">
@@ -4920,8 +4926,9 @@ async function renderPrecoSku(){
           <th class="num">Menor <small>(R$)</small></th><th>Menor preço</th><th class="num">Maior <small>(R$)</small></th><th>Maior preço</th><th class="num">Média <small>(R$)</small></th>
           <th class="num">Preço Loja vs Méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
         </tr></thead><tbody id="psRows"></tbody></table></div></div>
-      <div class="panel" id="psDet"></div>
-    </div>`;
+    </div>
+    <div class="ps-modal" id="psModal" hidden><div class="ps-modal-bg" data-fechar="1"></div>
+      <div class="panel ps-modal-box" id="psDet" role="dialog" aria-modal="true"></div></div>`;
   const $=id=>document.getElementById(id);
   // filtros mudam a tela na hora (change/input), sem botão
   const mudou=fn=>e=>{fn(e); PS.pag=0; psRefresh();};
@@ -4933,6 +4940,7 @@ async function renderPrecoSku(){
   $('psCSV').onclick=()=>exportCSV('preco_por_sku',psCols(),psLista());
   $('psPrint').onclick=()=>printTabela('Preço por SKU — '+PS.loja+' · '+fmtComp(PS.mes),psCols().map(c=>({...c,num:/Qtd|R\$|%/.test(c.label)})),psLista());
   $('psRows').onclick=e=>{const tr=e.target.closest('tr[data-s]'); if(tr) psSelecionar(tr.dataset.s);};
+  document.querySelector('#psModal .ps-modal-bg').onclick=psFechar;
   psRefresh();
 }
 function psAjuda(){
@@ -4967,9 +4975,9 @@ function psCols(){ return [
 function psAjustar(){
   const w=document.getElementById('psWrap'); if(!w) return false;
   if(window.innerWidth<=760){ const t=w.querySelector('.panel'); if(t) t.style.height=''; return false; }
-  const t=w.querySelector('.panel'), det=document.getElementById('psDet'); if(!t) return false;
+  const t=w.querySelector('.panel'); if(!t) return false;
   const livre=window.innerHeight - t.getBoundingClientRect().top - 14;
-  const h=Math.max(190, livre - (det?det.offsetHeight:0) - 12);
+  const h=Math.max(260, livre);
   t.style.height=h+'px'; return true;
 }
 function psPorPagina(){ return 1e9; // lista contínua (sem páginas)
@@ -5007,31 +5015,34 @@ function psRefresh(){
       <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'96px'):'—'}</td>
       <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td></tr>`;}).join('')
     || '<tr><td colspan="10" class="empty">Nenhum item no filtro.</td></tr>';
-  psDetalhe();
+  const m=document.getElementById('psModal'); if(m&&!m.hidden) psDetalhe();
 }
 function psSelecionar(sku){
   PS.sku=sku;
   document.querySelectorAll('#psRows tr[data-s]').forEach(tr=>tr.classList.toggle('sel',tr.dataset.s===sku));
+  const m=document.getElementById('psModal'); if(m) m.hidden=false;
   psDetalhe();
 }
+function psFechar(){ const m=document.getElementById('psModal'); if(m) m.hidden=true; }
 function psDetalhe(){
   const el=document.getElementById('psDet'); if(!el) return;
   const d=PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===PS.mes);
-  if(!d){ el.innerHTML='<div class="empty">Clique num item para ver o gráfico.</div>'; return; }
+  if(!d){ el.innerHTML='<div class="empty">Clique num item para ver o gráfico e os detalhes.</div>'; return; }
   const p=PS.prod[d.sku]||{}, c=PS_ST[d.st];
   const kpi=(t,v,lj,cor)=>`<div class="s"><div class="n"${cor?` style="color:${cor}"`:''}>${v!=null?moneyHTML(v,'104px'):'—'}</div><div class="l">${t} (R$)${lj?` · <b style="color:var(--ink)">${lj}</b>`:''}</div></div>`;
   let lado='';
   if(isAdmin()){
     const l=PS.data.filter(x=>x.sku===d.sku&&x.comp===PS.mes).sort((a,b)=>b.preco-a.preco);
-    const lin=(x,i)=>`<tr${x.loja===PS.loja?' class="eu"':''}><td style="width:28px">${i+1}º</td><td style="overflow:hidden;text-overflow:ellipsis;max-width:90px">${x.loja}</td>
+    const lin=(x,i)=>`<tr${x.loja===PS.loja?' class="eu"':''}><td style="width:36px">${i+1}º</td><td style="overflow:hidden;text-overflow:ellipsis;max-width:90px">${x.loja}</td>
         <td class="num">${fmtInt(x.quantidade)} un</td><td class="num">R$ ${fmtNum2(x.preco)}</td></tr>`;
-    // 1 coluna até 6 lojas, 2 até 12, 3 acima disso — a caixa fica baixa e a tabela ganha linhas
-    const nc=l.length>12?3:l.length>6?2:1, por=Math.ceil(l.length/nc);
+    // 1 coluna até 9 lojas; acima disso, 2 colunas alinhadas
+    const nc=l.length>9?2:1, por=Math.ceil(l.length/nc);
     lado=`<div style="font-weight:700;font-size:12.5px;margin:2px 0 0">Lojas no mês — do maior ao menor preço</div>
       <div class="ps-rk2" style="--nc:${nc}">${Array.from({length:nc},(_,k)=>`<table class="ps-rk"><tbody>${l.slice(k*por,(k+1)*por).map((x,i)=>lin(x,i+k*por)).join('')}</tbody></table>`).join('')}</div>`;
   } else lado=`<p style="font-size:12px;color:var(--ink-faint);margin:8px 0 0">A faixa é das ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês, contando esta.</p>`;
   el.innerHTML=`<div class="panel-head"><h2 title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||d.sku}</h2>
-      <span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span></div>
+      <span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span>
+      <button class="ps-fechar" data-fechar="1" title="Fechar (Esc)">✕</button></div>
     <div class="ps-kpi">
       ${kpi('Preço da loja',d.preco,c.rot,c.cor)}${kpi('Média da rede',d.rede_med)}
       ${kpi('Menor da rede',d.rede_min,d.loja_min)}${kpi('Maior da rede',d.rede_max,d.loja_max)}
@@ -5040,7 +5051,7 @@ function psDetalhe(){
       <div>
         <div style="display:flex;gap:6px;margin-bottom:4px" id="psPer">${[[3,'3 meses'],[6,'6 meses'],[12,'12 meses']].map(([n,t])=>
           `<button class="btn-tool${PS.per===n?' pri':''}" data-p="${n}">${t}</button>`).join('')}</div>
-        <svg id="psChart" style="width:100%;height:175px;display:block"></svg>
+        <svg id="psChart" style="width:100%;height:260px;display:block"></svg>
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:4px">
           <span><i style="display:inline-block;width:12px;height:3px;background:#13a89e;vertical-align:middle;margin-right:6px"></i>Preço da ${PS.loja}</span>
           <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média da rede</span>
@@ -5049,11 +5060,12 @@ function psDetalhe(){
       <div>${lado}</div>
     </div>`;
   document.querySelectorAll('#psPer [data-p]').forEach(b=>b.onclick=()=>{PS.per=+b.dataset.p; psDetalhe();});
-  psGrafico(); psAjustar();
+  el.querySelectorAll('[data-fechar]').forEach(b=>b.onclick=psFechar);
+  psGrafico();
 }
 function psGrafico(){
   const svg=document.getElementById('psChart'); if(!svg) return;
-  const W=svg.clientWidth||700,H=175,pl=56,pr=104,pt=18,pb=24;
+  const W=svg.clientWidth||700,H=260,pl=56,pr=104,pt=20,pb=28;
   const fim=PS.meses.indexOf(PS.mes), ini=Math.max(0,fim-PS.per+1), ms=PS.meses.slice(ini,fim+1);
   const pts=ms.map(m=>PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===m)||{comp:m});
   const vals=pts.flatMap(o=>[o.preco,o.rede_min,o.rede_max]).filter(v=>v!=null).map(Number);
@@ -5083,7 +5095,9 @@ function psGrafico(){
 let psTRes=null;
 window.addEventListener('resize',()=>{ if(current!=='precosku') return; clearTimeout(psTRes); psTRes=setTimeout(psRefresh,120); });
 document.addEventListener('keydown',e=>{
-  if(current!=='precosku'||/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||'')) return;
+  if(current!=='precosku') return;
+  if(e.key==='Escape') return psFechar();
+  if(/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||'')) return;
   if(e.key==='ArrowRight'){ const b=document.getElementById('psProx'); if(b&&!b.disabled) b.click(); }
   if(e.key==='ArrowLeft'){ const b=document.getElementById('psAnt'); if(b&&!b.disabled) b.click(); }
 });
