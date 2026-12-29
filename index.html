@@ -987,8 +987,9 @@ td.col-rede{background:#fef7ea}
    1.11.11 · 29/12/2026 · Preço por SKU: tabela e caixa do item juntas numa tela só
    1.11.12 · 29/12/2026 · Preço por SKU: detalhes do item em janela (pop-up) ao clicar; tabela usa a tela toda
    1.11.13 · 29/12/2026 · Preço por SKU: coluna SKU mais larga; aviso de mês único fora do gráfico
+   1.11.14 · 29/12/2026 · Preço por SKU: filtro de grupo guardado aparecia como "Todos" e escondia itens
    ============================================================ */
-const APP_VERSAO = '1.11.13';
+const APP_VERSAO = '1.11.14';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4936,6 +4937,8 @@ async function renderPrecoSku(){
   const mudou=fn=>e=>{fn(e); PS.pag=0; psRefresh();};
   if($('psLoja')) $('psLoja').onchange=mudou(e=>{PS.loja=e.target.value; PS.sku=null;});
   $('psMes').onchange=mudou(e=>{PS.mes=e.target.value;});
+  // filtro guardado de uma visita anterior: a tela tem que mostrar o mesmo que está filtrando
+  $('psGrupo').value=PS.grupo; if($('psGrupo').value!==PS.grupo) PS.grupo='';
   $('psGrupo').onchange=mudou(e=>{PS.grupo=e.target.value;});
   $('psSit').value=PS.status; $('psSit').onchange=mudou(e=>{PS.status=e.target.value;});
   $('psBusca').oninput=mudou(()=>{});
