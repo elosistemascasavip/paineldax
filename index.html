@@ -986,8 +986,9 @@ td.col-rede{background:#fef7ea}
    1.11.10 · 29/12/2026 · Preço por SKU: lista contínua (sem páginas) com cabeçalho travado; coluna Preço Loja vs Méd. (%)
    1.11.11 · 29/12/2026 · Preço por SKU: tabela e caixa do item juntas numa tela só
    1.11.12 · 29/12/2026 · Preço por SKU: detalhes do item em janela (pop-up) ao clicar; tabela usa a tela toda
+   1.11.13 · 29/12/2026 · Preço por SKU: coluna SKU mais larga; aviso de mês único fora do gráfico
    ============================================================ */
-const APP_VERSAO = '1.11.12';
+const APP_VERSAO = '1.11.13';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4874,7 +4875,8 @@ async function renderPrecoSku(){
       .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe}
       .ps-tab table{width:100%;table-layout:fixed}
       .ps-tab td,.ps-tab th{white-space:nowrap}
-      .ps-tab td:nth-child(2),.ps-tab td.lj{overflow:hidden;text-overflow:ellipsis}
+      .ps-tab td:nth-child(1),.ps-tab td:nth-child(2),.ps-tab td.lj{overflow:hidden;text-overflow:ellipsis}
+      .ps-tab td:nth-child(2){padding-left:12px}
       .ps-tab td.lj{color:var(--ink-soft);font-size:12.5px;padding-left:10px}
       .ps-tab tbody tr{cursor:pointer;height:32px}
       .ps-tab tbody tr.sel{background:#eaf2ff}
@@ -4919,7 +4921,7 @@ async function renderPrecoSku(){
         <span class="count" id="psCount"></span>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:122px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px">
+          <col style="width:158px"><col><col style="width:64px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px">
         </colgroup><thead><tr>
           <th>SKU</th><th>Descrição</th><th class="num">Qtd <small>(un)</small></th>
           <th class="num">Preço da loja <small>(R$)</small></th>
@@ -5051,7 +5053,8 @@ function psDetalhe(){
       <div>
         <div style="display:flex;gap:6px;margin-bottom:4px" id="psPer">${[[3,'3 meses'],[6,'6 meses'],[12,'12 meses']].map(([n,t])=>
           `<button class="btn-tool${PS.per===n?' pri':''}" data-p="${n}">${t}</button>`).join('')}</div>
-        <svg id="psChart" style="width:100%;height:260px;display:block"></svg>
+        <div id="psAviso" style="font-size:12px;color:var(--ink-faint);min-height:16px;margin:2px 0 2px"></div>
+        <svg id="psChart" style="width:100%;height:250px;display:block"></svg>
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:4px">
           <span><i style="display:inline-block;width:12px;height:3px;background:#13a89e;vertical-align:middle;margin-right:6px"></i>Preço da ${PS.loja}</span>
           <span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #8a94a6;vertical-align:middle;margin-right:6px"></i>Média da rede</span>
@@ -5065,7 +5068,7 @@ function psDetalhe(){
 }
 function psGrafico(){
   const svg=document.getElementById('psChart'); if(!svg) return;
-  const W=svg.clientWidth||700,H=260,pl=56,pr=104,pt=20,pb=28;
+  const W=svg.clientWidth||700,H=250,pl=60,pr=104,pt=12,pb=28;
   const fim=PS.meses.indexOf(PS.mes), ini=Math.max(0,fim-PS.per+1), ms=PS.meses.slice(ini,fim+1);
   const pts=ms.map(m=>PS.data.find(x=>x.sku===PS.sku&&x.loja===PS.loja&&x.comp===m)||{comp:m});
   const vals=pts.flatMap(o=>[o.preco,o.rede_min,o.rede_max]).filter(v=>v!=null).map(Number);
@@ -5089,7 +5092,8 @@ function psGrafico(){
     +lp.map(q=>`<circle cx="${q.x}" cy="${q.y}" r="4" fill="#13a89e"/>`).join('')
     +(ul&&u.preco!=null?`<circle cx="${ul.x}" cy="${ul.y}" r="7" fill="${cor}" stroke="#fff" stroke-width="3"/>
       <text x="${ul.x+(N<=1?26:12)}" y="${ul.y+5}" font-size="15" font-weight="800" fill="${cor}">R$ ${fmtNum2(u.preco)}</text>`:'')+eixo
-    +(N<=1?`<text x="${W-8}" y="${pt-6}" text-anchor="end" font-size="12" fill="#5d6a7e">Só há preço de ${fmtComp(ms[0])} até agora — a linha mês a mês aparece com os próximos meses.</text>`:'');
+;
+  const av=document.getElementById('psAviso'); if(av) av.textContent=N<=1?`Só há preço de ${fmtComp(ms[0])} até agora — a linha mês a mês aparece com os próximos meses.`:'';
 }
 
 let psTRes=null;
