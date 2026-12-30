@@ -993,8 +993,9 @@ td.col-rede{background:#fef7ea}
    1.12.2 · 29/12/2026 · Preço por SKU: monitor pequeno rola para o lado com SKU, totais da rede e linha Total sempre fixos
    1.12.3 · 29/12/2026 · Preço por SKU: cabeçalho compacto (contadores no título da tabela, filtros numa linha) para mostrar mais itens
    1.12.4 · 29/12/2026 · Preço por SKU: menu de coluna estilo Excel (ordenar e filtrar), com indicador ▾ visível em cada cabeçalho
+   1.12.5 · 29/12/2026 · Preço por SKU: menu de coluna só com ordenação, um símbolo por coluna, todas as colunas visíveis em monitor grande
    ============================================================ */
-const APP_VERSAO = '1.12.4';
+const APP_VERSAO = '1.12.5';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4880,9 +4881,9 @@ async function renderPrecoSku(){
       .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line)}
       /* monitor pequeno: rola para o lado, mas SKU (esquerda), os totais da rede (direita)
          e a linha Total (rodapé) ficam sempre à vista */
-      .ps-tab table{min-width:1640px}
+      .ps-tab table{min-width:1590px}
       .ps-tab .fxL{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
-      .ps-tab .fxR1{position:sticky;right:140px;z-index:1;background:#f7f9fc;box-shadow:-2px 0 0 var(--line)}
+      .ps-tab .fxR1{position:sticky;right:136px;z-index:1;background:#f7f9fc;box-shadow:-2px 0 0 var(--line)}
       .ps-tab .fxR2{position:sticky;right:0;z-index:1;background:#f7f9fc}
       .ps-tab tbody tr.sel .fxL,.ps-tab tbody tr.sel .fxR1,.ps-tab tbody tr.sel .fxR2{background:#eaf2ff}
       .ps-tab thead .fxL,.ps-tab thead .fxR1,.ps-tab thead .fxR2{z-index:4;background:#fbfcfe}
@@ -4960,12 +4961,11 @@ async function renderPrecoSku(){
     <div class="ps-wrap" id="psWrap">
       <div class="panel"><div class="panel-head" style="flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:8px">
         <div id="psStats" class="ps-chips"></div><div class="grow" style="flex:1"></div>
-        <button type="button" class="ps-chip" id="psLimparCol" hidden></button>
         <span class="count" id="psCount"></span>
         <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:158px"><col style="width:300px"><col style="width:84px"><col style="width:132px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px"><col style="width:84px"><col style="width:140px">
+          <col style="width:150px"><col><col style="width:80px"><col style="width:118px"><col style="width:116px"><col style="width:106px"><col style="width:100px"><col style="width:106px"><col style="width:100px"><col style="width:106px"><col style="width:172px"><col style="width:104px"><col style="width:136px">
         </colgroup><thead><tr>
           <th data-o="sku" class="fxL">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="qtd">Qtd <small>(un)</small></th>
           <th class="num" data-o="valor">Valor vendido <small>(R$)</small></th>
@@ -4993,7 +4993,6 @@ async function renderPrecoSku(){
   $('psCSV').onclick=()=>exportCSV('preco_por_sku',psCols(),psLista());
   $('psPrint').onclick=()=>printTabela('Preço por SKU — '+PS.loja+' · '+fmtComp(PS.mes),psCols().map(c=>({...c,num:/Qtd|R\$|%/.test(c.label)})),psLista());
   $('psRows').onclick=e=>{const tr=e.target.closest('tr[data-s]'); if(tr) psSelecionar(tr.dataset.s);};
-  $('psLimparCol').onclick=()=>{PS.fcol={}; psRefresh();};
   document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{
     th.insertAdjacentHTML('beforeend','<span class="ps-fb" aria-hidden="true">▾</span>');
     th.addEventListener('click',e=>{ if(e.target.closest('.info,.ajuda,[data-ajuda]')) return; e.stopPropagation(); psMenu(th); });
@@ -5013,7 +5012,7 @@ function psAjuda(){
 function psLista(){
   const q=deacc(valOf('psBusca')||'');
   return PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes).filter(d=>{const p=PS.prod[d.sku]||{};
-    return (!PS.grupo||p.grupo===PS.grupo)&&(!PS.status||d.st===PS.status)&&(!q||deacc(d.sku+' '+(p.descricao||'')).includes(q))&&psFiltroCol(d);})
+    return (!PS.grupo||p.grupo===PS.grupo)&&(!PS.status||d.st===PS.status)&&(!q||deacc(d.sku+' '+(p.descricao||'')).includes(q));})
     .sort(psOrdem);
 }
 // Ordenação por coluna: clique alterna crescente/decrescente; texto em ordem alfabética
@@ -5044,39 +5043,18 @@ function psMenu(th){
   const k=th.dataset.o, txt=PS_TXT[k]||PS_LJ[k], o=PS.ord||{k:'qtd',dir:-1}, f=PS.fcol[k];
   const nome=th.childNodes[0].textContent.trim();
   const ordens=txt?[[1,'Ordenar de A a Z'],[-1,'Ordenar de Z a A']]:[[-1,'Ordenar do maior para o menor'],[1,'Ordenar do menor para o maior']];
-  let filtro='';
-  if(PS_TXT[k]) filtro=`<div style="font-weight:700;margin:2px 0 4px">Filtrar: contém</div><input type="search" id="psmTxt" value="${(f||'').replace(/"/g,'&quot;')}" placeholder="Digite parte do texto">`;
-  else if(PS_LJ[k]){
-    const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
-    const vals=uniq(base.flatMap(d=>String(PS_ORD[k](d)||'').split(', ').filter(Boolean))).sort((a,b)=>a.localeCompare(b,'pt-BR'));
-    filtro=`<div style="font-weight:700;margin:2px 0 0">Filtrar lojas</div>
-      <label style="display:flex;gap:6px;margin-top:4px"><input type="checkbox" id="psmTodos"${!f?' checked':''}> (Selecionar tudo)</label>
-      <div class="lst">${vals.map(v=>`<label><input type="checkbox" class="psmV" value="${v}"${!f||f.includes(v)?' checked':''}> ${v}</label>`).join('')}</div>`;
-  } else filtro=`<div style="font-weight:700;margin:2px 0 0">Filtrar faixa${k==='vs'?' (%)':/qtd|rq/.test(k)?' (un)':' (R$)'}</div>
-      <div class="rg"><input type="number" step="any" id="psmMin" placeholder="de" value="${f&&f.min!=null?f.min:''}"><input type="number" step="any" id="psmMax" placeholder="até" value="${f&&f.max!=null?f.max:''}"></div>`;
+  const filtro='';
   const m=document.createElement('div'); m.id='psMenu'; m.className='ps-menu';
   m.innerHTML=`<div style="font-size:11.5px;color:var(--ink-faint);font-weight:700;margin:0 0 4px 8px">${nome}</div>
     ${ordens.map(([dir,t])=>`<button class="op${o.k===k&&o.dir===dir?' on':''}" data-dir="${dir}">${dir>0?'↑':'↓'} ${t}</button>`).join('')}
-    <hr>${filtro}
-    <div class="acoes"><button class="btn-tool" id="psmLimpa">Limpar</button><button class="btn-tool pri" id="psmOk">Aplicar</button></div>`;
+`;
   document.body.appendChild(m);
   const r=th.getBoundingClientRect(), w=m.offsetWidth;
   m.style.left=Math.max(8,Math.min(window.innerWidth-w-8,r.left))+'px';
   m.style.top=Math.min(window.innerHeight-m.offsetHeight-8,r.bottom+4)+'px';
   m.querySelectorAll('button.op').forEach(b=>b.onclick=()=>{PS.ord={k,dir:+b.dataset.dir}; psMenuFechar(); psRefresh();});
-  const todos=m.querySelector('#psmTodos'); if(todos) todos.onchange=()=>m.querySelectorAll('.psmV').forEach(c=>c.checked=todos.checked);
-  const aplicar=()=>{
-    if(PS_TXT[k]){ const v=m.querySelector('#psmTxt').value.trim(); if(v) PS.fcol[k]=v; else delete PS.fcol[k]; }
-    else if(PS_LJ[k]){ const all=[...m.querySelectorAll('.psmV')], sel=all.filter(c=>c.checked).map(c=>c.value);
-      if(sel.length===all.length) delete PS.fcol[k]; else PS.fcol[k]=sel; }
-    else { const a=m.querySelector('#psmMin').value, b=m.querySelector('#psmMax').value;
-      if(a===''&&b==='') delete PS.fcol[k]; else PS.fcol[k]={min:a===''?null:+a,max:b===''?null:+b}; }
-    psMenuFechar(); psRefresh(); };
-  m.querySelector('#psmOk').onclick=aplicar;
-  m.querySelector('#psmLimpa').onclick=()=>{delete PS.fcol[k]; psMenuFechar(); psRefresh();};
-  m.addEventListener('keydown',e=>{ if(e.key==='Enter') aplicar(); if(e.key==='Escape') psMenuFechar(); });
+  m.addEventListener('keydown',e=>{ if(e.key==='Escape') psMenuFechar(); });
   setTimeout(()=>document.addEventListener('mousedown',psMenuFora,true),0);
-  const foco=m.querySelector('input[type=search],input[type=number]'); if(foco&&!CELULAR()) foco.focus();
 }
 function psCols(){ return [
   {label:'SKU',get:d=>ref(d.sku)},{label:'Descrição',get:d=>(PS.prod[d.sku]||{}).descricao||''},
@@ -5154,12 +5132,9 @@ function psRefresh(){
     <td class="num fxR2">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}</td></tr>`:'';
   const o=PS.ord||{k:'qtd',dir:-1};
   document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{ const sp=th.querySelector('.ord'); if(sp) sp.remove();
-    const k=th.dataset.o, fb=th.querySelector('.ps-fb'), ativo=!!PS.fcol[k];
-    if(fb){ fb.classList.toggle('on',ativo); fb.textContent=ativo?'⏷':'▾'; fb.title=ativo?'Coluna filtrada':'Ordenar / filtrar'; }
-    th.classList.toggle('filtrado',ativo);
-    if(k===o.k) th.insertAdjacentHTML('beforeend',`<span class="ord">${o.dir>0?'▲':'▼'}</span>`); });
-  const nf=Object.keys(PS.fcol).length, lf=document.getElementById('psLimparCol');
-  if(lf){ lf.hidden=!nf; lf.textContent='✕ limpar filtros das colunas ('+nf+')'; }
+    const k=th.dataset.o, fb=th.querySelector('.ps-fb'), ativo=k===o.k;
+    if(fb){ fb.classList.toggle('on',ativo); fb.textContent=ativo?(o.dir>0?'▲':'▼'):'▾'; fb.title='Ordenar'; }
+    th.classList.toggle('filtrado',ativo); });
   const m=document.getElementById('psModal'); if(m&&!m.hidden) psDetalhe();
 }
 function psSelecionar(sku){
@@ -5243,7 +5218,7 @@ let psTRes=null;
 window.addEventListener('resize',()=>{ if(current!=='precosku') return; clearTimeout(psTRes); psTRes=setTimeout(psRefresh,120); });
 document.addEventListener('keydown',e=>{
   if(current!=='precosku') return;
-  if(e.key==='Escape') return psFechar();
+  if(e.key==='Escape'){ psMenuFechar(); return psFechar(); }
   if(/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||'')) return;
   if(e.key==='ArrowRight'){ const b=document.getElementById('psProx'); if(b&&!b.disabled) b.click(); }
   if(e.key==='ArrowLeft'){ const b=document.getElementById('psAnt'); if(b&&!b.disabled) b.click(); }
