@@ -78,7 +78,7 @@ aside{width:236px;flex:0 0 auto;background:var(--side);border-right:1px solid va
 .acct .caret{margin-left:auto;color:var(--ink-faint);font-size:12px}
 
 /* ---------- Main ---------- */
-main{flex:1 1 auto;min-width:0;overflow-y:auto;padding:20px 30px 40px}
+main{flex:1 1 auto;min-width:0;overflow-y:auto;padding:12px 14px 10px}
 .crumb{color:var(--ink-faint);font-size:13px;margin-bottom:14px;font-weight:500}
 .crumb b{color:var(--ink-soft);font-weight:600}
 .page-head{display:flex;align-items:center;gap:13px;margin-bottom:6px}
@@ -995,8 +995,10 @@ td.col-rede{background:#fef7ea}
    1.12.4 · 29/12/2026 · Preço por SKU: menu de coluna estilo Excel (ordenar e filtrar), com indicador ▾ visível em cada cabeçalho
    1.12.5 · 29/12/2026 · Preço por SKU: menu de coluna só com ordenação, um símbolo por coluna, todas as colunas visíveis em monitor grande
    1.12.6 · 29/12/2026 · Preço por SKU: tabela no mesmo tamanho de fonte e altura de linha das outras telas
+   1.12.7 · 29/12/2026 · Preço por SKU: tabela até as bordas da tela; seletor de loja mostra itens não vendidos no mês
+   1.12.8 · 29/12/2026 · Margens padronizadas em todas as telas (12 px em cima, 14 px nas laterais, 10 px embaixo)
    ============================================================ */
-const APP_VERSAO = '1.12.6';
+const APP_VERSAO = '1.12.8';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4861,7 +4863,7 @@ async function renderPrecoSku(){
   view.innerHTML='<div class="ps-root">'+head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico e os detalhes.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div></div>';
   const body=document.getElementById('psBody');
   if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
-  const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor')]);
+  const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor,ativo')]);
   if(r.error){ body.innerHTML=`<div class="notice warn">${r.error.message}</div>`; return; }
   PS.data=(r.data||[]).map(d=>({...d,comp:psComp(d),st:psStatus(d)}));
   PS.prod={}; ((pr&&pr.data)||pr||[]).forEach(p=>{PS.prod[p.sku]=p;});
@@ -4925,7 +4927,7 @@ async function renderPrecoSku(){
       .ps-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 9px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
       .ps-chip b{color:var(--c);font-size:12.5px;margin-right:2px}
       .ps-chip.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset;color:var(--ink)}
-      .ps-root #psBusca{min-width:150px!important;flex:0 1 230px}
+      .ps-root #psBusca{min-width:110px!important;flex:1 1 110px;max-width:260px}
       .ps-root .panel-head .btn-tool{padding:4px 10px;font-size:12.5px}
       /* tela baixa (notebook): some o caminho e o texto de apoio; o título fica menor */
       @media(max-height:900px){
@@ -4951,14 +4953,14 @@ async function renderPrecoSku(){
     </style>
     <div class="tools">
       ${adm?`<label for="psLoja" style="font-weight:800;color:#1f6fe0">Loja:</label>
-             <select class="selin" id="psLoja" style="border:2px solid #1f6fe0;font-weight:700" title="Escolha a loja para ver como o associado dela vê">${lojas.map(l=>`<option${l===PS.loja?' selected':''}>${l}</option>`).join('')}</select>`
-           :`<span style="font-weight:700">Loja: ${PS.loja}</span>`}
+             <select class="selin" id="psLoja" style="border:2px solid #1f6fe0;font-weight:700" title="Escolha a loja para ver como o associado dela vê"></select>`
+           :`<span style="font-weight:700" id="psLojaTxt">Loja: ${PS.loja}</span>`}
       <select class="selin" id="psMes">${PS.meses.map(m=>`<option value="${m}"${m===PS.mes?' selected':''}>${fmtComp(m)}</option>`).join('')}</select>
       <select class="selin" id="psGrupo"><option value="">Todos os grupos</option>${uniq(Object.values(PS.prod).map(p=>p.grupo).filter(Boolean)).sort().map(g=>`<option>${g}</option>`).join('')}</select>
       <select class="selin" id="psSit"><option value="">Todas as situações</option>
         <option value="acima">Maior preço da rede</option><option value="dentro">Entre o menor e o maior</option>
         <option value="abaixo">Menor preço da rede</option><option value="so">Só esta loja vendeu</option></select>
-      <input type="search" id="psBusca" class="selin" placeholder="Buscar código ou descrição…" style="min-width:200px">
+      <input type="search" id="psBusca" class="selin" placeholder="Buscar SKU ou descrição" title="Buscar código ou descrição">
     </div>
     <div class="ps-wrap" id="psWrap">
       <div class="panel"><div class="panel-head" style="flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:8px">
@@ -5078,7 +5080,9 @@ function psAjustar(){
   const w=document.getElementById('psWrap'); if(!w) return false;
   if(window.innerWidth<=760){ const t=w.querySelector('.panel'); if(t) t.style.height=''; return false; }
   const t=w.querySelector('.panel'); if(!t) return false;
-  const livre=window.innerHeight - t.getBoundingClientRect().top - 14;
+  const main=document.getElementById('view'); if(main&&main.scrollTop) main.scrollTop=0;
+  const fundo=main?main.getBoundingClientRect().bottom-parseFloat(getComputedStyle(main).paddingBottom||0):window.innerHeight;
+  const livre=fundo - t.getBoundingClientRect().top - 2;
   const h=Math.max(260, livre);
   t.style.height=h+'px'; return true;
 }
@@ -5088,7 +5092,20 @@ function psPorPaginaAntigo(){
   const tab=document.querySelector('#psWrap .ps-tab'); if(!tab||window.innerWidth<=760) return 1e9;
   const th=tab.querySelector('thead'); return Math.max(5, Math.floor((tab.clientHeight-(th?th.offsetHeight:32)-4)/27));
 }
+// itens do mix (ativos) que a loja não vendeu no mês escolhido
+function psNaoVendidos(loja){
+  const mix=Object.values(PS.prod).filter(p=>p.ativo!==false).length;
+  const vend=new Set(PS.data.filter(d=>d.loja===loja&&d.comp===PS.mes).map(d=>d.sku)).size;
+  return Math.max(0,mix-vend);
+}
+function psLojasOpc(){
+  const sel=document.getElementById('psLoja');
+  if(sel){ const lojas=uniq(PS.data.map(d=>d.loja)).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    sel.innerHTML=lojas.map(l=>`<option value="${l}"${l===PS.loja?' selected':''}>${l} · ${fmtInt(psNaoVendidos(l))} não vendidos</option>`).join(''); }
+  const tx=document.getElementById('psLojaTxt'); if(tx) tx.textContent='Loja: '+PS.loja+' · '+fmtInt(psNaoVendidos(PS.loja))+' não vendidos';
+}
 function psRefresh(){
+  psLojasOpc();
   const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
   const cnt=k=>base.filter(d=>d.st===k).length;
   document.getElementById('psStats').innerHTML=['acima','dentro','abaixo','so'].map(k=>
