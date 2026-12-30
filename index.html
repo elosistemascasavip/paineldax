@@ -1003,9 +1003,10 @@ td.col-rede{background:#fef7ea}
    1.12.8 · 29/12/2026 · Margens padronizadas em todas as telas (12 px em cima, 14 px nas laterais, 10 px embaixo)
    1.12.9 · 29/12/2026 · Preço por SKU: itens não vendidos saem do seletor de loja e viram etiqueta ao lado de "Só esta loja"
    1.13.0 · 29/12/2026 · Nova tela Simulação de faturamento: qtd real × preço da loja vs. qtd real × média da rede, com relatório para imprimir/PDF
+   1.13.1 · 30/12/2026 · Preço por SKU: coluna % da rede (qtd), rolagem lateral coluna a coluna, cabeçalhos sem corte
    ============================================================ */
-const APP_VERSAO = '1.13.0';
-const APP_DATA   = '29/12/2026';
+const APP_VERSAO = '1.13.1';
+const APP_DATA   = '30/12/2026';
 
 /* ============================================================
    Config — projeto Supabase (chave publicável, protegida por RLS)
@@ -4888,10 +4889,11 @@ async function renderPrecoSku(){
     <style>
       .ps-wrap{display:flex;flex-direction:column}
       .ps-wrap>.panel{margin:0 0 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line)}
+      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);scroll-snap-type:x mandatory;scroll-padding-left:138px}
+      .ps-tab thead th:not(.fxL):not(.fxR1):not(.fxR2){scroll-snap-align:start}
       /* monitor pequeno: rola para o lado, mas SKU (esquerda), os totais da rede (direita)
          e a linha Total (rodapé) ficam sempre à vista */
-      .ps-tab table{min-width:1590px}
+      .ps-tab table{min-width:1600px}
       .ps-tab .fxL{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
       .ps-tab .fxR1{position:sticky;right:136px;z-index:1;background:#f7f9fc;box-shadow:-2px 0 0 var(--line)}
       .ps-tab .fxR2{position:sticky;right:0;z-index:1;background:#f7f9fc}
@@ -4901,7 +4903,7 @@ async function renderPrecoSku(){
       .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe;cursor:pointer;user-select:none}
       .ps-tab thead th:hover{color:#1f6fe0}
       .ps-tab thead th .ord{color:#1f6fe0;font-size:11px;margin-left:3px}
-      .ps-fb{display:inline-block;margin-left:4px;width:16px;height:16px;line-height:15px;text-align:center;border:1px solid #c9d3e2;border-radius:4px;font-size:10px;color:#5d6a7e;background:#fff;vertical-align:1px}
+      .ps-fb{display:inline-block;margin-left:3px;width:16px;height:16px;line-height:15px;text-align:center;border:1px solid #c9d3e2;border-radius:4px;font-size:10px;color:#5d6a7e;background:#fff;vertical-align:1px}
       .ps-tab thead th:hover .ps-fb{border-color:#1f6fe0;color:#1f6fe0}
       .ps-fb.on{background:#1f6fe0;border-color:#1f6fe0;color:#fff}
       .ps-tab thead th.filtrado{color:#1f6fe0}
@@ -4922,7 +4924,7 @@ async function renderPrecoSku(){
       .ps-tab td:nth-child(2){padding-left:12px}
       .ps-tab td.lj{color:var(--ink-soft);padding-left:10px}
       .ps-tab tbody tr{cursor:pointer}
-      .ps-tab td{padding:5px 8px}.ps-tab th{padding:7px 8px}
+      .ps-tab td{padding:5px 8px}.ps-tab th{padding:7px 5px 7px 8px}
       .ps-tab tbody tr.sel{background:#eaf2ff}
       .ps-pg{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-faint)}
       .ps-pg button{min-width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-weight:800}
@@ -4976,9 +4978,9 @@ async function renderPrecoSku(){
         <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:150px"><col><col style="width:80px"><col style="width:118px"><col style="width:116px"><col style="width:106px"><col style="width:100px"><col style="width:106px"><col style="width:100px"><col style="width:106px"><col style="width:172px"><col style="width:104px"><col style="width:136px">
+          <col style="width:138px"><col><col style="width:76px"><col style="width:84px"><col style="width:130px"><col style="width:124px"><col style="width:100px"><col style="width:98px"><col style="width:100px"><col style="width:96px"><col style="width:100px"><col style="width:174px"><col style="width:104px"><col style="width:136px">
         </colgroup><thead><tr>
-          <th data-o="sku" class="fxL">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="qtd">Qtd <small>(un)</small></th>
+          <th data-o="sku" class="fxL">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="qtd">Qtd <small>(un)</small></th><th class="num" data-o="pq" title="Quantidade da loja ÷ quantidade da rede no mês">% rede</th>
           <th class="num" data-o="valor">Valor vendido <small>(R$)</small></th>
           <th class="num" data-o="preco">Preço da loja <small>(R$)</small></th>
           <th class="num" data-o="min">Menor <small>(R$)</small></th><th data-o="lmin">Menor preço</th><th class="num" data-o="max">Maior <small>(R$)</small></th><th data-o="lmax">Maior preço</th><th class="num" data-o="med">Média <small>(R$)</small></th>
@@ -5027,7 +5029,7 @@ function psLista(){
     .sort(psOrdem);
 }
 // Ordenação por coluna: clique alterna crescente/decrescente; texto em ordem alfabética
-const PS_ORD={sku:d=>d.sku, desc:d=>(PS.prod[d.sku]||{}).descricao||'', qtd:d=>+d.quantidade, valor:d=>d.preco*d.quantidade,
+const PS_ORD={sku:d=>d.sku, desc:d=>(PS.prod[d.sku]||{}).descricao||'', qtd:d=>+d.quantidade, pq:d=>d.rede_qtd?d.quantidade/d.rede_qtd:null, valor:d=>d.preco*d.quantidade,
   preco:d=>+d.preco, min:d=>d.rede_min==null?null:+d.rede_min, lmin:d=>d.loja_min||'', max:d=>d.rede_max==null?null:+d.rede_max,
   lmax:d=>d.loja_max||'', med:d=>d.rede_med==null?null:+d.rede_med, vs:d=>d.rede_med?d.preco/d.rede_med-1:null,
   rq:d=>d.rede_qtd==null?null:+d.rede_qtd, rv:d=>d.rede_valor==null?null:+d.rede_valor};
@@ -5069,7 +5071,7 @@ function psMenu(th){
 }
 function psCols(){ return [
   {label:'SKU',get:d=>ref(d.sku)},{label:'Descrição',get:d=>(PS.prod[d.sku]||{}).descricao||''},
-  {label:'Grupo',get:d=>(PS.prod[d.sku]||{}).grupo||''},{label:'Qtd. Vendida (un)',key:'quantidade'},
+  {label:'Grupo',get:d=>(PS.prod[d.sku]||{}).grupo||''},{label:'Qtd. Vendida (un)',key:'quantidade'},{label:'% da rede (qtd)',get:d=>d.rede_qtd?csvPct(100*d.quantidade/d.rede_qtd):''},
   {label:'Valor vendido (R$)',get:d=>(d.preco*d.quantidade).toFixed(2)},
   {label:'Preço da loja (R$)',get:d=>Number(d.preco).toFixed(2)},
   {label:'Menor da rede (R$)',get:d=>d.rede_min!=null?Number(d.rede_min).toFixed(2):''},
@@ -5135,6 +5137,7 @@ function psRefresh(){
     return `<tr data-s="${d.sku}" class="${d.sku===PS.sku?'sel':''}">
       <td class="fxL">${ref(d.sku)}</td><td title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td>
       <td class="num">${fmtInt(d.quantidade)}</td>
+      <td class="num" title="Qtd da loja ÷ qtd da rede no mês">${d.rede_qtd?fmtPct(100*d.quantidade/d.rede_qtd):'—'}</td>
       <td class="num">${moneyHTML(d.preco*d.quantidade,'98px')}</td>
       <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:700;border-radius:6px;padding:0 5px">${moneyHTML(d.preco,'88px')}</span></td>
       <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'88px'):'—'}</td><td class="lj" title="${d.loja_min||''}">${d.loja_min||'—'}</td>
@@ -5143,13 +5146,14 @@ function psRefresh(){
       <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td>
       <td class="num fxR1">${d.rede_qtd!=null?fmtInt(d.rede_qtd):'—'}</td>
       <td class="num fxR2">${d.rede_valor!=null?moneyHTML(d.rede_valor,'120px'):'—'}</td></tr>`;}).join('')
-    || '<tr><td colspan="13" class="empty">Nenhum item no filtro.</td></tr>';
+    || '<tr><td colspan="14" class="empty">Nenhum item no filtro.</td></tr>';
   // totais da lista filtrada: quantidade, valor e preço médio ponderado da loja
   const tq=l.reduce((a,d)=>a+(+d.quantidade),0), tv=l.reduce((a,d)=>a+d.preco*d.quantidade,0);
   const tmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+d.rede_med*d.quantidade,0), qmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+(+d.quantidade),0);
   const pm=tq?tv/tq:null, rm=qmed?tmed/qmed:null, vsT=(pm&&rm)?100*(l.filter(d=>d.rede_med).reduce((a,d)=>a+d.preco*d.quantidade,0)/tmed-1):null;
   document.getElementById('psTot').innerHTML=l.length?`<tr><td class="fxL">Total · ${fmtInt(l.length)} SKUs</td><td></td>
-    <td class="num">${fmtInt(tq)}</td><td class="num">${moneyHTML(tv,'98px')}</td>
+    <td class="num">${fmtInt(tq)}</td>
+    <td class="num">${(()=>{const rq=l.reduce((a,d)=>a+(+d.rede_qtd||0),0); return rq?fmtPct(100*tq/rq):'—';})()}</td><td class="num">${moneyHTML(tv,'98px')}</td>
     <td class="num" title="Preço médio ponderado da loja (valor ÷ qtd)">${pm!=null?moneyHTML(pm,'88px'):'—'}</td>
     <td></td><td></td><td></td><td></td>
     <td class="num" title="Média da rede ponderada pela qtd da loja">${rm!=null?moneyHTML(rm,'88px'):'—'}</td>
