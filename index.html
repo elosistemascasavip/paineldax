@@ -991,8 +991,9 @@ td.col-rede{background:#fef7ea}
    1.12.0 · 29/12/2026 · Preço por SKU: ordenação por coluna (crescente/decrescente/alfabética), coluna Valor vendido e linha de totais
    1.12.1 · 29/12/2026 · Preço por SKU: colunas Qtd rede e Total rede (soma de preço × qtd de todas as lojas)
    1.12.2 · 29/12/2026 · Preço por SKU: monitor pequeno rola para o lado com SKU, totais da rede e linha Total sempre fixos
+   1.12.3 · 29/12/2026 · Preço por SKU: cabeçalho compacto (contadores no título da tabela, filtros numa linha) para mostrar mais itens
    ============================================================ */
-const APP_VERSAO = '1.12.2';
+const APP_VERSAO = '1.12.3';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4854,7 +4855,7 @@ function psStatus(d){ if((+d.rede_lojas||0)<=1) return 'so';
   return +d.preco>=+d.rede_max?'acima':+d.preco<=+d.rede_min?'abaixo':'dentro'; }
 const psComp=d=>d.ano+'-'+String(d.mes).padStart(2,'0')+'-01';
 async function renderPrecoSku(){
-  view.innerHTML=head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico e os detalhes.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div>';
+  view.innerHTML='<div class="ps-root">'+head(ICO_PS,'Preço por SKU','O preço médio de venda de cada item na loja, mês a mês, comparado com o menor, o médio e o maior preço da rede. Clique num item para ver o gráfico e os detalhes.','Análise','vendas')+'<div id="psBody"><div class="empty">Carregando…</div></div></div>';
   const body=document.getElementById('psBody');
   if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
   const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo,linha,cor')]);
@@ -4902,7 +4903,20 @@ async function renderPrecoSku(){
       .ps-det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;padding:8px 16px 10px}
       .ps-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 16px 0}
       .ps-rk2{display:grid;grid-template-columns:repeat(var(--nc,2),minmax(0,1fr));column-gap:12px;align-items:start}
-      #psStats .statbar{padding:6px 14px;margin-bottom:10px}#psStats .statbar .n{font-size:17px}
+      .ps-chips{display:flex;flex-wrap:wrap;gap:6px}
+      .ps-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
+      .ps-chip b{color:var(--c);font-size:13.5px;margin-right:2px}
+      .ps-chip.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset;color:var(--ink)}
+      .ps-root #psBusca{min-width:150px!important;flex:0 1 230px}
+      .ps-root .panel-head .btn-tool{padding:4px 10px;font-size:12.5px}
+      /* tela baixa (notebook): some o caminho e o texto de apoio; o título fica menor */
+      @media(max-height:900px){
+        .ps-root .crumb,.ps-root .sub{display:none}
+        .ps-root .page-head{margin-bottom:8px}
+        .ps-root .page-head h1{font-size:20px}
+        .ps-root .tools{margin-bottom:8px}
+      }
+
       .ps-kpi .s{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#f7f9fc}
       .ps-kpi .n{font-size:17px;font-weight:800}.ps-kpi .l{font-size:11px;color:var(--ink-faint);font-weight:600}
       .ps-rk{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
@@ -4927,14 +4941,12 @@ async function renderPrecoSku(){
         <option value="acima">Maior preço da rede</option><option value="dentro">Entre o menor e o maior</option>
         <option value="abaixo">Menor preço da rede</option><option value="so">Só esta loja vendeu</option></select>
       <input type="search" id="psBusca" class="selin" placeholder="Buscar código ou descrição…" style="min-width:200px">
-      <div class="grow"></div>
-      <button class="btn-tool" id="psCSV">Exportar CSV</button>
-      <button class="btn-tool" id="psPrint">Imprimir</button>
     </div>
-    <div id="psStats"></div>
     <div class="ps-wrap" id="psWrap">
-      <div class="panel"><div class="panel-head"><h2>Itens vendidos no mês</h2>
+      <div class="panel"><div class="panel-head" style="flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:8px">
+        <div id="psStats" class="ps-chips"></div><div class="grow" style="flex:1"></div>
         <span class="count" id="psCount"></span>
+        <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
           <col style="width:158px"><col style="width:300px"><col style="width:64px"><col style="width:132px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px"><col style="width:84px"><col style="width:140px">
@@ -5033,10 +5045,10 @@ function psPorPaginaAntigo(){
 function psRefresh(){
   const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
   const cnt=k=>base.filter(d=>d.st===k).length;
-  document.getElementById('psStats').innerHTML=`<div class="statbar">${['acima','dentro','abaixo','so'].map(k=>
-    `<div class="s" style="cursor:pointer${PS.status===k?';outline:2px solid '+PS_ST[k].cor+';border-radius:8px;padding:0 6px':''}" data-k="${k}">
-      <div class="n" style="color:${PS_ST[k].cor}">${fmtInt(cnt(k))}</div><div class="l">${PS_ST[k].rot} (SKUs)</div></div>`).join('')}
-    ${PS.status?'<div class="s" style="cursor:pointer;align-self:center" data-k=""><div class="l">✕ limpar filtro</div></div>':''}</div>`;
+  document.getElementById('psStats').innerHTML=['acima','dentro','abaixo','so'].map(k=>
+    `<button type="button" class="ps-chip${PS.status===k?' on':''}" data-k="${k}" style="--c:${PS_ST[k].cor}" title="Filtrar: ${PS_ST[k].rot}">
+      <b>${fmtInt(cnt(k))}</b> ${({acima:'Maior preço',dentro:'Entre menor e maior',abaixo:'Menor preço',so:'Só esta loja'})[k]}</button>`).join('')
+    +(PS.status?'<button type="button" class="ps-chip" data-k="">✕ limpar</button>':'');
   document.querySelectorAll('#psStats [data-k]').forEach(el=>el.onclick=()=>{PS.status=PS.status===el.dataset.k?'':el.dataset.k; PS.pag=0; psRefresh();});
   const sit=document.getElementById('psSit'); if(sit) sit.value=PS.status;
   psAjustar();
