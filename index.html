@@ -994,8 +994,9 @@ td.col-rede{background:#fef7ea}
    1.12.3 · 29/12/2026 · Preço por SKU: cabeçalho compacto (contadores no título da tabela, filtros numa linha) para mostrar mais itens
    1.12.4 · 29/12/2026 · Preço por SKU: menu de coluna estilo Excel (ordenar e filtrar), com indicador ▾ visível em cada cabeçalho
    1.12.5 · 29/12/2026 · Preço por SKU: menu de coluna só com ordenação, um símbolo por coluna, todas as colunas visíveis em monitor grande
+   1.12.6 · 29/12/2026 · Preço por SKU: tabela no mesmo tamanho de fonte e altura de linha das outras telas
    ============================================================ */
-const APP_VERSAO = '1.12.5';
+const APP_VERSAO = '1.12.6';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4905,13 +4906,14 @@ async function renderPrecoSku(){
       .ps-menu input[type=number],.ps-menu input[type=search]{width:100%;font-size:14px;padding:5px 7px;border:1px solid var(--line);border-radius:6px}
       .ps-menu .rg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
       .ps-menu .acoes{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
-      .ps-tab tfoot td{position:sticky;bottom:0;z-index:2;background:#eef3fb;font-weight:800;border-top:2px solid #c9d6ea;white-space:nowrap}
+      .ps-tab tfoot td{position:sticky;bottom:0;z-index:2;background:#eef3fb;font-weight:700;border-top:2px solid #c9d6ea;white-space:nowrap}
       .ps-tab table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
       .ps-tab td,.ps-tab th{white-space:nowrap}
       .ps-tab td:nth-child(1),.ps-tab td:nth-child(2),.ps-tab td.lj{overflow:hidden;text-overflow:ellipsis}
       .ps-tab td:nth-child(2){padding-left:12px}
-      .ps-tab td.lj{color:var(--ink-soft);font-size:12.5px;padding-left:10px}
-      .ps-tab tbody tr{cursor:pointer;height:32px}
+      .ps-tab td.lj{color:var(--ink-soft);padding-left:10px}
+      .ps-tab tbody tr{cursor:pointer}
+      .ps-tab td{padding:5px 8px}.ps-tab th{padding:7px 8px}
       .ps-tab tbody tr.sel{background:#eaf2ff}
       .ps-pg{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-faint)}
       .ps-pg button{min-width:34px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-weight:800}
@@ -4920,8 +4922,8 @@ async function renderPrecoSku(){
       .ps-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 16px 0}
       .ps-rk2{display:grid;grid-template-columns:repeat(var(--nc,2),minmax(0,1fr));column-gap:12px;align-items:start}
       .ps-chips{display:flex;flex-wrap:wrap;gap:6px}
-      .ps-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
-      .ps-chip b{color:var(--c);font-size:13.5px;margin-right:2px}
+      .ps-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 9px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
+      .ps-chip b{color:var(--c);font-size:12.5px;margin-right:2px}
       .ps-chip.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset;color:var(--ink)}
       .ps-root #psBusca{min-width:150px!important;flex:0 1 230px}
       .ps-root .panel-head .btn-tool{padding:4px 10px;font-size:12.5px}
@@ -5084,7 +5086,7 @@ function psPorPagina(){ return 1e9; // lista contínua (sem páginas)
 }
 function psPorPaginaAntigo(){
   const tab=document.querySelector('#psWrap .ps-tab'); if(!tab||window.innerWidth<=760) return 1e9;
-  const th=tab.querySelector('thead'); return Math.max(5, Math.floor((tab.clientHeight-(th?th.offsetHeight:32)-4)/32));
+  const th=tab.querySelector('thead'); return Math.max(5, Math.floor((tab.clientHeight-(th?th.offsetHeight:32)-4)/27));
 }
 function psRefresh(){
   const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
@@ -5109,11 +5111,11 @@ function psRefresh(){
     return `<tr data-s="${d.sku}" class="${d.sku===PS.sku?'sel':''}">
       <td class="fxL">${ref(d.sku)}</td><td title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td>
       <td class="num">${fmtInt(d.quantidade)}</td>
-      <td class="num">${moneyHTML(d.preco*d.quantidade,'112px')}</td>
-      <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:800;border-radius:7px;padding:1px 5px">${moneyHTML(d.preco,'100px')}</span></td>
-      <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'96px'):'—'}</td><td class="lj" title="${d.loja_min||''}">${d.loja_min||'—'}</td>
-      <td class="num">${d.rede_max!=null?moneyHTML(d.rede_max,'96px'):'—'}</td><td class="lj" title="${d.loja_max||''}">${d.loja_max||'—'}</td>
-      <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'96px'):'—'}</td>
+      <td class="num">${moneyHTML(d.preco*d.quantidade,'98px')}</td>
+      <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:700;border-radius:6px;padding:0 5px">${moneyHTML(d.preco,'88px')}</span></td>
+      <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'88px'):'—'}</td><td class="lj" title="${d.loja_min||''}">${d.loja_min||'—'}</td>
+      <td class="num">${d.rede_max!=null?moneyHTML(d.rede_max,'88px'):'—'}</td><td class="lj" title="${d.loja_max||''}">${d.loja_max||'—'}</td>
+      <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'88px'):'—'}</td>
       <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td>
       <td class="num fxR1">${d.rede_qtd!=null?fmtInt(d.rede_qtd):'—'}</td>
       <td class="num fxR2">${d.rede_valor!=null?moneyHTML(d.rede_valor,'120px'):'—'}</td></tr>`;}).join('')
@@ -5123,10 +5125,10 @@ function psRefresh(){
   const tmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+d.rede_med*d.quantidade,0), qmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+(+d.quantidade),0);
   const pm=tq?tv/tq:null, rm=qmed?tmed/qmed:null, vsT=(pm&&rm)?100*(l.filter(d=>d.rede_med).reduce((a,d)=>a+d.preco*d.quantidade,0)/tmed-1):null;
   document.getElementById('psTot').innerHTML=l.length?`<tr><td class="fxL">Total · ${fmtInt(l.length)} SKUs</td><td></td>
-    <td class="num">${fmtInt(tq)}</td><td class="num">${moneyHTML(tv,'112px')}</td>
-    <td class="num" title="Preço médio ponderado da loja (valor ÷ qtd)">${pm!=null?moneyHTML(pm,'100px'):'—'}</td>
+    <td class="num">${fmtInt(tq)}</td><td class="num">${moneyHTML(tv,'98px')}</td>
+    <td class="num" title="Preço médio ponderado da loja (valor ÷ qtd)">${pm!=null?moneyHTML(pm,'88px'):'—'}</td>
     <td></td><td></td><td></td><td></td>
-    <td class="num" title="Média da rede ponderada pela qtd da loja">${rm!=null?moneyHTML(rm,'96px'):'—'}</td>
+    <td class="num" title="Média da rede ponderada pela qtd da loja">${rm!=null?moneyHTML(rm,'88px'):'—'}</td>
     <td class="num">${vsT==null?'—':(vsT>0?'+':'')+fmtPct(vsT)}</td>
     <td class="num fxR1">${fmtInt(l.reduce((a,d)=>a+(+d.rede_qtd||0),0))}</td>
     <td class="num fxR2">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}</td></tr>`:'';
