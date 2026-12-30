@@ -1005,8 +1005,9 @@ td.col-rede{background:#fef7ea}
    1.13.0 · 29/12/2026 · Nova tela Simulação de faturamento: qtd real × preço da loja vs. qtd real × média da rede, com relatório para imprimir/PDF
    1.13.1 · 30/12/2026 · Preço por SKU: coluna % da rede (qtd), rolagem lateral coluna a coluna, cabeçalhos sem corte
    1.14.0 · 30/12/2026 · Importação de vendas: se a planilha altera meses já gravados, pergunta; sobrescrever exige frase + senha do admin e guarda cópia de segurança
+   1.14.1 · 30/12/2026 · Preço por SKU: total mostra a rede nos itens da loja e, embaixo, a rede inteira do mês
    ============================================================ */
-const APP_VERSAO = '1.14.0';
+const APP_VERSAO = '1.14.1';
 const APP_DATA   = '30/12/2026';
 
 /* ============================================================
@@ -5053,7 +5054,8 @@ async function renderPrecoSku(){
           <th class="num fxR1" data-o="rq">Qtd rede <small>(un)</small></th>
           <th class="num fxR2" data-o="rv">Total rede <small>(R$)</small>${ajuda('Total da rede',`<p>Soma de todas as lojas que informaram preço no mês: para cada loja, <b>preço médio × quantidade vendida</b>.</p>
             <p>Ex.: Vilarejo R$ 10,00 × 5 un + Elevato R$ 11,00 × 3 un + Bigolin R$ 11,00 × 2 un = R$ 105,00 (10 un).</p>
-            <p>A <b>Média da rede</b> é esse total dividido pela quantidade da rede.</p>`)}</th>
+            <p>A <b>Média da rede</b> é esse total dividido pela quantidade da rede.</p>
+            <p>Na linha <b>Total</b>, o número grande soma a rede <b>só nos itens da lista</b> (os que esta loja vendeu); embaixo, em cinza, o total da <b>rede inteira</b> no mês, como em Vendas por loja.</p>`)}</th>
         </tr></thead><tbody id="psRows"></tbody><tfoot id="psTot"></tfoot></table></div></div>
     </div>
     <div class="ps-modal" id="psModal" hidden><div class="ps-modal-bg" data-fechar="1"></div>
@@ -5212,6 +5214,10 @@ function psRefresh(){
       <td class="num fxR1">${d.rede_qtd!=null?fmtInt(d.rede_qtd):'—'}</td>
       <td class="num fxR2">${d.rede_valor!=null?moneyHTML(d.rede_valor,'120px'):'—'}</td></tr>`;}).join('')
     || '<tr><td colspan="14" class="empty">Nenhum item no filtro.</td></tr>';
+  // total da rede inteira no mês (todos os SKUs, todas as lojas) — só o admin tem os dados de todas as lojas
+  let redeTudo=null;
+  if(isAdmin()){ const vis={}; PS.data.filter(d=>d.comp===PS.mes).forEach(d=>{ if(!vis[d.sku]) vis[d.sku]={q:+d.rede_qtd||0,v:+d.rede_valor||0}; });
+    redeTudo=Object.values(vis).reduce((a,x)=>({q:a.q+x.q,v:a.v+x.v}),{q:0,v:0}); }
   // totais da lista filtrada: quantidade, valor e preço médio ponderado da loja
   const tq=l.reduce((a,d)=>a+(+d.quantidade),0), tv=l.reduce((a,d)=>a+d.preco*d.quantidade,0);
   const tmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+d.rede_med*d.quantidade,0), qmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+(+d.quantidade),0);
@@ -5223,8 +5229,8 @@ function psRefresh(){
     <td></td><td></td><td></td><td></td>
     <td class="num" title="Média da rede ponderada pela qtd da loja">${rm!=null?moneyHTML(rm,'88px'):'—'}</td>
     <td class="num">${vsT==null?'—':(vsT>0?'+':'')+fmtPct(vsT)}</td>
-    <td class="num fxR1">${fmtInt(l.reduce((a,d)=>a+(+d.rede_qtd||0),0))}</td>
-    <td class="num fxR2">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}</td></tr>`:'';
+    <td class="num fxR1" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: '+fmtInt(redeTudo.q)+' un':''}">${fmtInt(l.reduce((a,d)=>a+(+d.rede_qtd||0),0))}${redeTudo?`<div style="font-size:10.5px;font-weight:600;color:var(--ink-faint)">rede: ${fmtInt(redeTudo.q)}</div>`:''}</td>
+    <td class="num fxR2" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: R$ '+fmtNum2(redeTudo.v):''}">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}${redeTudo?`<div style="font-size:10px;font-weight:600;color:var(--ink-faint);white-space:nowrap">rede: ${fmtNum2(redeTudo.v)}</div>`:''}</td></tr>`:'';
   const o=PS.ord||{k:'qtd',dir:-1};
   document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{ const sp=th.querySelector('.ord'); if(sp) sp.remove();
     const k=th.dataset.o, fb=th.querySelector('.ps-fb'), ativo=k===o.k;
