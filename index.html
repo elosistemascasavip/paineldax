@@ -992,8 +992,9 @@ td.col-rede{background:#fef7ea}
    1.12.1 · 29/12/2026 · Preço por SKU: colunas Qtd rede e Total rede (soma de preço × qtd de todas as lojas)
    1.12.2 · 29/12/2026 · Preço por SKU: monitor pequeno rola para o lado com SKU, totais da rede e linha Total sempre fixos
    1.12.3 · 29/12/2026 · Preço por SKU: cabeçalho compacto (contadores no título da tabela, filtros numa linha) para mostrar mais itens
+   1.12.4 · 29/12/2026 · Preço por SKU: menu de coluna estilo Excel (ordenar e filtrar), com indicador ▾ visível em cada cabeçalho
    ============================================================ */
-const APP_VERSAO = '1.12.3';
+const APP_VERSAO = '1.12.4';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -4844,7 +4845,7 @@ function pulmaoConsultaPinta(){
    ranking das lojas só o administrador. JIWI não vê (sem valores). Tudo vem de preco_sku().
    ============================================================ */
 const ICO_PS=`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f6fe0" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/><path d="M14 7h6v6"/></svg>`;
-const PS={data:[],prod:{},meses:[],mes:'',loja:null,sku:null,per:12,status:'',grupo:''};
+const PS={data:[],prod:{},meses:[],mes:'',loja:null,sku:null,per:12,status:'',grupo:'',fcol:{}};
 const PS_ST={acima:{rot:'Maior preço da rede',cor:'#1f9d55',bg:'#ddf3e6',tx:'#156b3a'},
   dentro:{rot:'Entre o menor e o maior',cor:'#d9a400',bg:'#fff1d6',tx:'#7a5600'},
   abaixo:{rot:'Menor preço da rede',cor:'#d0392b',bg:'#fde6e3',tx:'#a3241a'},
@@ -4879,7 +4880,7 @@ async function renderPrecoSku(){
       .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line)}
       /* monitor pequeno: rola para o lado, mas SKU (esquerda), os totais da rede (direita)
          e a linha Total (rodapé) ficam sempre à vista */
-      .ps-tab table{min-width:1560px}
+      .ps-tab table{min-width:1640px}
       .ps-tab .fxL{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
       .ps-tab .fxR1{position:sticky;right:140px;z-index:1;background:#f7f9fc;box-shadow:-2px 0 0 var(--line)}
       .ps-tab .fxR2{position:sticky;right:0;z-index:1;background:#f7f9fc}
@@ -4889,6 +4890,20 @@ async function renderPrecoSku(){
       .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe;cursor:pointer;user-select:none}
       .ps-tab thead th:hover{color:#1f6fe0}
       .ps-tab thead th .ord{color:#1f6fe0;font-size:11px;margin-left:3px}
+      .ps-fb{display:inline-block;margin-left:4px;width:16px;height:16px;line-height:15px;text-align:center;border:1px solid #c9d3e2;border-radius:4px;font-size:10px;color:#5d6a7e;background:#fff;vertical-align:1px}
+      .ps-tab thead th:hover .ps-fb{border-color:#1f6fe0;color:#1f6fe0}
+      .ps-fb.on{background:#1f6fe0;border-color:#1f6fe0;color:#fff}
+      .ps-tab thead th.filtrado{color:#1f6fe0}
+      .ps-menu{position:fixed;z-index:950;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(15,25,45,.18);padding:8px;width:280px;font-size:13px}
+      .ps-menu button.op{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:13px}
+      .ps-menu button.op:hover{background:#eef3fb}
+      .ps-menu button.op.on{color:#1f6fe0;font-weight:700}
+      .ps-menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+      .ps-menu .lst{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 6px;margin-top:6px}
+      .ps-menu .lst label{display:flex;gap:6px;align-items:center;padding:2px 0;white-space:nowrap}
+      .ps-menu input[type=number],.ps-menu input[type=search]{width:100%;font-size:14px;padding:5px 7px;border:1px solid var(--line);border-radius:6px}
+      .ps-menu .rg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+      .ps-menu .acoes{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
       .ps-tab tfoot td{position:sticky;bottom:0;z-index:2;background:#eef3fb;font-weight:800;border-top:2px solid #c9d6ea;white-space:nowrap}
       .ps-tab table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
       .ps-tab td,.ps-tab th{white-space:nowrap}
@@ -4945,11 +4960,12 @@ async function renderPrecoSku(){
     <div class="ps-wrap" id="psWrap">
       <div class="panel"><div class="panel-head" style="flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:8px">
         <div id="psStats" class="ps-chips"></div><div class="grow" style="flex:1"></div>
+        <button type="button" class="ps-chip" id="psLimparCol" hidden></button>
         <span class="count" id="psCount"></span>
         <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:158px"><col style="width:300px"><col style="width:64px"><col style="width:132px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px"><col style="width:84px"><col style="width:140px">
+          <col style="width:158px"><col style="width:300px"><col style="width:84px"><col style="width:132px"><col style="width:128px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:110px"><col style="width:112px"><col style="width:172px"><col style="width:84px"><col style="width:140px">
         </colgroup><thead><tr>
           <th data-o="sku" class="fxL">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="qtd">Qtd <small>(un)</small></th>
           <th class="num" data-o="valor">Valor vendido <small>(R$)</small></th>
@@ -4977,12 +4993,11 @@ async function renderPrecoSku(){
   $('psCSV').onclick=()=>exportCSV('preco_por_sku',psCols(),psLista());
   $('psPrint').onclick=()=>printTabela('Preço por SKU — '+PS.loja+' · '+fmtComp(PS.mes),psCols().map(c=>({...c,num:/Qtd|R\$|%/.test(c.label)})),psLista());
   $('psRows').onclick=e=>{const tr=e.target.closest('tr[data-s]'); if(tr) psSelecionar(tr.dataset.s);};
-  document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>th.addEventListener('click',e=>{
-    if(e.target.closest('.info,.ajuda,[data-ajuda]')) return;
-    const k=th.dataset.o, o=PS.ord||{k:'qtd',dir:-1};
-    // texto começa em A→Z; número começa do maior para o menor
-    PS.ord= o.k===k ? {k,dir:-o.dir} : {k,dir:/sku|desc|lmin|lmax/.test(k)?1:-1};
-    psRefresh();}));
+  $('psLimparCol').onclick=()=>{PS.fcol={}; psRefresh();};
+  document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{
+    th.insertAdjacentHTML('beforeend','<span class="ps-fb" aria-hidden="true">▾</span>');
+    th.addEventListener('click',e=>{ if(e.target.closest('.info,.ajuda,[data-ajuda]')) return; e.stopPropagation(); psMenu(th); });
+  });
   document.querySelector('#psModal .ps-modal-bg').onclick=psFechar;
   psRefresh();
 }
@@ -4998,7 +5013,7 @@ function psAjuda(){
 function psLista(){
   const q=deacc(valOf('psBusca')||'');
   return PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes).filter(d=>{const p=PS.prod[d.sku]||{};
-    return (!PS.grupo||p.grupo===PS.grupo)&&(!PS.status||d.st===PS.status)&&(!q||deacc(d.sku+' '+(p.descricao||'')).includes(q));})
+    return (!PS.grupo||p.grupo===PS.grupo)&&(!PS.status||d.st===PS.status)&&(!q||deacc(d.sku+' '+(p.descricao||'')).includes(q))&&psFiltroCol(d);})
     .sort(psOrdem);
 }
 // Ordenação por coluna: clique alterna crescente/decrescente; texto em ordem alfabética
@@ -5011,6 +5026,57 @@ function psOrdem(a,b){
   if(x==null&&y==null) return a.sku.localeCompare(b.sku); if(x==null) return 1; if(y==null) return -1;
   const r=typeof x==='string'?x.localeCompare(y,'pt-BR',{sensitivity:'base'}):x-y;
   return r*o.dir || a.sku.localeCompare(b.sku);
+}
+// ---------- Menu de coluna estilo Excel: ordenar + filtrar ----------
+// texto (SKU, descrição): "contém"; lojas (menor/maior preço): marcar quais; número: faixa de/até
+const PS_TXT={sku:1,desc:1}, PS_LJ={lmin:1,lmax:1};
+function psFiltroCol(d){
+  for(const k in PS.fcol){ const f=PS.fcol[k], v=PS_ORD[k](d);
+    if(PS_TXT[k]){ if(!deacc(String(v||'')).includes(deacc(f))) return false; }
+    else if(PS_LJ[k]){ const ls=String(v||'').split(', ').filter(Boolean); if(!ls.some(x=>f.includes(x))) return false; }
+    else { if(v==null) return false; const n=k==='vs'?v*100:v; if(f.min!=null&&n<f.min) return false; if(f.max!=null&&n>f.max) return false; }
+  } return true;
+}
+function psMenuFechar(){ const m=document.getElementById('psMenu'); if(m) m.remove(); document.removeEventListener('mousedown',psMenuFora,true); }
+function psMenuFora(e){ if(!e.target.closest('#psMenu')) psMenuFechar(); }
+function psMenu(th){
+  psMenuFechar();
+  const k=th.dataset.o, txt=PS_TXT[k]||PS_LJ[k], o=PS.ord||{k:'qtd',dir:-1}, f=PS.fcol[k];
+  const nome=th.childNodes[0].textContent.trim();
+  const ordens=txt?[[1,'Ordenar de A a Z'],[-1,'Ordenar de Z a A']]:[[-1,'Ordenar do maior para o menor'],[1,'Ordenar do menor para o maior']];
+  let filtro='';
+  if(PS_TXT[k]) filtro=`<div style="font-weight:700;margin:2px 0 4px">Filtrar: contém</div><input type="search" id="psmTxt" value="${(f||'').replace(/"/g,'&quot;')}" placeholder="Digite parte do texto">`;
+  else if(PS_LJ[k]){
+    const base=PS.data.filter(d=>d.loja===PS.loja&&d.comp===PS.mes);
+    const vals=uniq(base.flatMap(d=>String(PS_ORD[k](d)||'').split(', ').filter(Boolean))).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    filtro=`<div style="font-weight:700;margin:2px 0 0">Filtrar lojas</div>
+      <label style="display:flex;gap:6px;margin-top:4px"><input type="checkbox" id="psmTodos"${!f?' checked':''}> (Selecionar tudo)</label>
+      <div class="lst">${vals.map(v=>`<label><input type="checkbox" class="psmV" value="${v}"${!f||f.includes(v)?' checked':''}> ${v}</label>`).join('')}</div>`;
+  } else filtro=`<div style="font-weight:700;margin:2px 0 0">Filtrar faixa${k==='vs'?' (%)':/qtd|rq/.test(k)?' (un)':' (R$)'}</div>
+      <div class="rg"><input type="number" step="any" id="psmMin" placeholder="de" value="${f&&f.min!=null?f.min:''}"><input type="number" step="any" id="psmMax" placeholder="até" value="${f&&f.max!=null?f.max:''}"></div>`;
+  const m=document.createElement('div'); m.id='psMenu'; m.className='ps-menu';
+  m.innerHTML=`<div style="font-size:11.5px;color:var(--ink-faint);font-weight:700;margin:0 0 4px 8px">${nome}</div>
+    ${ordens.map(([dir,t])=>`<button class="op${o.k===k&&o.dir===dir?' on':''}" data-dir="${dir}">${dir>0?'↑':'↓'} ${t}</button>`).join('')}
+    <hr>${filtro}
+    <div class="acoes"><button class="btn-tool" id="psmLimpa">Limpar</button><button class="btn-tool pri" id="psmOk">Aplicar</button></div>`;
+  document.body.appendChild(m);
+  const r=th.getBoundingClientRect(), w=m.offsetWidth;
+  m.style.left=Math.max(8,Math.min(window.innerWidth-w-8,r.left))+'px';
+  m.style.top=Math.min(window.innerHeight-m.offsetHeight-8,r.bottom+4)+'px';
+  m.querySelectorAll('button.op').forEach(b=>b.onclick=()=>{PS.ord={k,dir:+b.dataset.dir}; psMenuFechar(); psRefresh();});
+  const todos=m.querySelector('#psmTodos'); if(todos) todos.onchange=()=>m.querySelectorAll('.psmV').forEach(c=>c.checked=todos.checked);
+  const aplicar=()=>{
+    if(PS_TXT[k]){ const v=m.querySelector('#psmTxt').value.trim(); if(v) PS.fcol[k]=v; else delete PS.fcol[k]; }
+    else if(PS_LJ[k]){ const all=[...m.querySelectorAll('.psmV')], sel=all.filter(c=>c.checked).map(c=>c.value);
+      if(sel.length===all.length) delete PS.fcol[k]; else PS.fcol[k]=sel; }
+    else { const a=m.querySelector('#psmMin').value, b=m.querySelector('#psmMax').value;
+      if(a===''&&b==='') delete PS.fcol[k]; else PS.fcol[k]={min:a===''?null:+a,max:b===''?null:+b}; }
+    psMenuFechar(); psRefresh(); };
+  m.querySelector('#psmOk').onclick=aplicar;
+  m.querySelector('#psmLimpa').onclick=()=>{delete PS.fcol[k]; psMenuFechar(); psRefresh();};
+  m.addEventListener('keydown',e=>{ if(e.key==='Enter') aplicar(); if(e.key==='Escape') psMenuFechar(); });
+  setTimeout(()=>document.addEventListener('mousedown',psMenuFora,true),0);
+  const foco=m.querySelector('input[type=search],input[type=number]'); if(foco&&!CELULAR()) foco.focus();
 }
 function psCols(){ return [
   {label:'SKU',get:d=>ref(d.sku)},{label:'Descrição',get:d=>(PS.prod[d.sku]||{}).descricao||''},
@@ -5088,7 +5154,12 @@ function psRefresh(){
     <td class="num fxR2">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}</td></tr>`:'';
   const o=PS.ord||{k:'qtd',dir:-1};
   document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{ const sp=th.querySelector('.ord'); if(sp) sp.remove();
-    if(th.dataset.o===o.k) th.insertAdjacentHTML('beforeend',`<span class="ord">${o.dir>0?'▲':'▼'}</span>`); });
+    const k=th.dataset.o, fb=th.querySelector('.ps-fb'), ativo=!!PS.fcol[k];
+    if(fb){ fb.classList.toggle('on',ativo); fb.textContent=ativo?'⏷':'▾'; fb.title=ativo?'Coluna filtrada':'Ordenar / filtrar'; }
+    th.classList.toggle('filtrado',ativo);
+    if(k===o.k) th.insertAdjacentHTML('beforeend',`<span class="ord">${o.dir>0?'▲':'▼'}</span>`); });
+  const nf=Object.keys(PS.fcol).length, lf=document.getElementById('psLimparCol');
+  if(lf){ lf.hidden=!nf; lf.textContent='✕ limpar filtros das colunas ('+nf+')'; }
   const m=document.getElementById('psModal'); if(m&&!m.hidden) psDetalhe();
 }
 function psSelecionar(sku){
