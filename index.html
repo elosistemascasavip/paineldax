@@ -820,6 +820,10 @@ td.col-rede{background:#fef7ea}
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-5 4 3 8-8"/><path d="M14 7h6v6"/></svg>
         Preço por SKU
       </div>
+      <div class="nav-item" data-route="simulacao">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M7 15l3-4 3 2 4-6"/><circle cx="17" cy="7" r="1.6"/></svg>
+        Simulação de faturamento
+      </div>
       <div class="nav-item" data-route="presenca">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
         Presença Casa VIP
@@ -998,8 +1002,9 @@ td.col-rede{background:#fef7ea}
    1.12.7 · 29/12/2026 · Preço por SKU: tabela até as bordas da tela; seletor de loja mostra itens não vendidos no mês
    1.12.8 · 29/12/2026 · Margens padronizadas em todas as telas (12 px em cima, 14 px nas laterais, 10 px embaixo)
    1.12.9 · 29/12/2026 · Preço por SKU: itens não vendidos saem do seletor de loja e viram etiqueta ao lado de "Só esta loja"
+   1.13.0 · 29/12/2026 · Nova tela Simulação de faturamento: qtd real × preço da loja vs. qtd real × média da rede, com relatório para imprimir/PDF
    ============================================================ */
-const APP_VERSAO = '1.12.9';
+const APP_VERSAO = '1.13.0';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -1020,7 +1025,7 @@ const CELULAR = () => { try{ return window.matchMedia('(max-width:760px)').match
 const podeVendas = () => perfil && ['admin','casavip_vendas'].includes(perfil.papel);
 // JIWI enxerga só quantidade: nada de faturamento, preço médio ou R$.
 const semValores = () => !!perfil && perfil.papel==='jiwi_estoque';
-const ROTAS_FINANCEIRAS = ['precomedio','precosku'];
+const ROTAS_FINANCEIRAS = ['precomedio','precosku','simulacao'];
 // Sugestao de reposicao e da rede inteira (a JIWI atende todos): so admin e JIWI.
 const podeReposicao = () => !!perfil && ['admin','jiwi_estoque'].includes(perfil.papel);
 const ROTAS_REPOSICAO = ['reposicao'];
@@ -1721,7 +1726,7 @@ const ROTA_LABEL={importar:'Importar planilhas', historico:'Histórico de cargas
   cobertura:'Cobertura da base', abc:'Curva ABC', oportunidades:'Oportunidades',
   vendas:'Vendas por loja', pulmao:'Estoque SP', zonas:'Rupturas e excessos', reposicao:'Sugestão de reposição',
   ruptura:'Cobertura de estoque',
-  precomedio:'Preço médio', precosku:'Preço por SKU', presenca:'Presença Casa VIP', produtos:'Produtos',
+  precomedio:'Preço médio', precosku:'Preço por SKU', simulacao:'Simulação de faturamento', presenca:'Presença Casa VIP', produtos:'Produtos',
   lojas:'Lojas', usuarios:'Usuários', pendencias:'Pendências', grupos:'Grupos',
   linhas:'Linhas', cores:'Cores', sobre:'Sobre', perguntar:'Perguntar',
   log:'Log do Sistema'};
@@ -1773,6 +1778,7 @@ async function route(r){
   if(r==='presenca') return renderPresenca();
   if(r==='precomedio') return renderPrecoMedio();
   if(r==='precosku') return renderPrecoSku();
+  if(r==='simulacao') return renderSimulacao();
   if(r==='pendencias') return renderPendencias();
   if(r==='usuarios') return renderUsuarios();
   if(r==='sobre') return renderSobre();
@@ -5245,6 +5251,191 @@ document.addEventListener('keydown',e=>{
 });
 
 
+/* ============================================================
+   Tela: Simulação de faturamento — quanto a loja teria faturado no mês se
+   vendesse a MESMA quantidade ao preço médio da rede (média ponderada pela qtd,
+   todas as lojas que informaram preço). Diferença = qtd × (média − preço da loja).
+   Positivo = a loja vendeu abaixo da média (oportunidade). Relatório imprimível/PDF.
+   Admin escolhe a loja; associado vê a própria; JIWI não vê (sem valores).
+   ============================================================ */
+const ICO_SIM=`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f6fe0" stroke-width="2"><path d="M4 19h16"/><path d="M7 15l3-4 3 2 4-6"/><circle cx="17" cy="7" r="1.6"/></svg>`;
+const SIM={data:[],prod:{},meses:[],mes:'',loja:null,ord:{k:'dif',dir:-1}};
+function simLinhas(){
+  return SIM.data.filter(d=>d.loja===SIM.loja&&d.comp===SIM.mes&&(+d.rede_lojas||0)>1&&d.rede_med!=null).map(d=>{
+    const q=+d.quantidade, p=+d.preco, m=+d.rede_med;
+    // só o item vendido ABAIXO da média sobe para a média; acima ou na média fica como está
+    const ab=p<m-0.004;
+    return {...d,q,p,m,ab,du:ab?m-p:0,real:q*p,sim:ab?q*m:q*p,dif:ab?q*(m-p):0};
+  });
+}
+function simResumo(l){
+  const real=l.reduce((a,x)=>a+x.real,0), sim=l.reduce((a,x)=>a+x.sim,0);
+  const ab=l.filter(x=>x.ab);
+  return {n:l.length, q:l.reduce((a,x)=>a+x.q,0), real, sim, dif:sim-real, pct:real?100*(sim-real)/real:0,
+    ganho:sim-real, nAb:ab.length, nMant:l.length-ab.length};
+}
+async function renderSimulacao(){
+  view.innerHTML=head(ICO_SIM,'Simulação de faturamento','Quanto a loja teria faturado no mês vendendo a mesma quantidade ao preço médio da rede. Item a item, com relatório para imprimir ou salvar em PDF.','Análise','vendas')+'<div id="simBody"><div class="empty">Carregando…</div></div>';
+  const body=document.getElementById('simBody');
+  if(!session){ body.innerHTML=loginWall('Restrito à equipe.'); return; }
+  const [r,pr]=await Promise.all([fetchRpc('preco_sku',{p_ini:null,p_fim:null}), fetchAll('vw_produtos','sku,descricao,grupo')]);
+  if(r.error){ body.innerHTML=`<div class="notice warn">${r.error.message}</div>`; return; }
+  SIM.data=(r.data||[]).map(d=>({...d,comp:psComp(d)}));
+  SIM.prod={}; ((pr&&pr.data)||pr||[]).forEach(p=>{SIM.prod[p.sku]=p;});
+  if(!SIM.data.length){ body.innerHTML=`<div class="panel"><div class="empty"><div class="big">Sem preço carregado</div>A simulação usa o preço médio por SKU da planilha de vendas (a partir de nov/2026).</div></div>`; return; }
+  SIM.meses=uniq(SIM.data.map(d=>d.comp)).sort();
+  if(!SIM.meses.includes(SIM.mes)) SIM.mes=SIM.meses[SIM.meses.length-1];
+  const lojas=uniq(SIM.data.map(d=>d.loja)).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  if(!lojas.includes(SIM.loja)) SIM.loja=lojas.includes(PS.loja)?PS.loja:lojas[0];
+  const adm=isAdmin();
+  body.innerHTML=`
+    <style>
+      .sim-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+      .sim-kpi .k{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+      .sim-kpi .k .l{font-size:11.5px;color:var(--ink-faint);font-weight:700}
+      .sim-kpi .k .v{font-size:20px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+      .sim-kpi .k .s{font-size:12px;color:var(--ink-soft);margin-top:1px}
+      .sim-kpi .k.dest{border-color:#9fd3b5;background:#f1faf4}
+      .sim-tab{max-height:calc(100vh - 330px);overflow:auto}
+      .sim-tab th{cursor:pointer}.sim-tab th:hover{color:#1f6fe0}
+      .sim-tab tfoot td{position:sticky;bottom:0;background:#eef3fb;font-weight:700;border-top:2px solid #c9d6ea}
+      .sim-tab td.desc{max-width:340px;overflow:hidden;text-overflow:ellipsis}
+      @media(max-width:1000px){.sim-kpi{grid-template-columns:1fr 1fr}}
+    </style>
+    <div class="tools">
+      ${adm?`<label for="simLoja" style="font-weight:800;color:#1f6fe0">Loja:</label>
+        <select class="selin" id="simLoja" style="border:2px solid #1f6fe0;font-weight:700">${lojas.map(l=>`<option${l===SIM.loja?' selected':''}>${l}</option>`).join('')}</select>`
+        :`<span style="font-weight:700">Loja: ${SIM.loja}</span>`}
+      <select class="selin" id="simMes">${SIM.meses.map(m=>`<option value="${m}"${m===SIM.mes?' selected':''}>${fmtComp(m)}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn-tool" id="simCSV">CSV</button>
+      <button class="btn-tool pri" id="simRel">Relatório (imprimir / PDF)</button>
+    </div>
+    <div class="sim-kpi" id="simKpi"></div>
+    <div class="panel"><div class="panel-head"><h2>Item a item — ordenado pela diferença</h2><span class="count" id="simCount"></span></div>
+      <div class="sim-tab"><table><thead><tr>
+        <th data-o="sku">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="q">Qtd <small>(un)</small></th>
+        <th class="num" data-o="p">Preço da loja <small>(R$)</small></th><th class="num" data-o="m">Média da rede <small>(R$)</small></th>
+        <th class="num" data-o="du">Dif. por unidade <small>(R$)</small></th>
+        <th class="num" data-o="real">Faturamento real <small>(R$)</small></th><th class="num" data-o="sim">Faturamento simulado <small>(R$)</small></th>
+        <th class="num" data-o="dif">Diferença <small>(R$)</small>${ajuda('Como a simulação é feita',simAjuda())}</th>
+      </tr></thead><tbody id="simRows"></tbody><tfoot id="simTot"></tfoot></table></div></div>`;
+  const $=id=>document.getElementById(id);
+  if($('simLoja')) $('simLoja').onchange=e=>{SIM.loja=e.target.value; simRefresh();};
+  $('simMes').onchange=e=>{SIM.mes=e.target.value; simRefresh();};
+  $('simCSV').onclick=()=>exportCSV('simulacao_faturamento_'+SIM.loja,simCols(),simOrdenadas());
+  $('simRel').onclick=simRelatorio;
+  document.querySelectorAll('.sim-tab thead th[data-o]').forEach(th=>th.addEventListener('click',e=>{
+    if(e.target.closest('[data-ajuda]')) return; const k=th.dataset.o;
+    SIM.ord= SIM.ord.k===k?{k,dir:-SIM.ord.dir}:{k,dir:/sku|desc/.test(k)?1:-1}; simRefresh(); }));
+  simRefresh();
+}
+function simAjuda(){
+  return `<p>Só os itens que a loja vendeu <b>abaixo da média da rede</b> são simulados: <b>quantidade da loja × (média da rede − preço da loja)</b>.</p>
+    <p>Itens vendidos na média ou acima <b>não mudam</b> — entram no faturamento simulado pelo valor real.</p>
+    <p>A <b>média da rede</b> é ponderada pela quantidade, somando todas as lojas que informaram preço (a própria loja conta).</p>
+    <p>Itens que só esta loja vendeu ficam de fora (não há média para comparar). A quantidade é a real da loja — a simulação não supõe que venderia mais ou menos.</p>`;
+}
+function simOrdenadas(){
+  const f={sku:x=>x.sku,desc:x=>(SIM.prod[x.sku]||{}).descricao||''}, o=SIM.ord;
+  return simLinhas().sort((a,b)=>{ const x=f[o.k]?f[o.k](a):a[o.k], y=f[o.k]?f[o.k](b):b[o.k];
+    const r=typeof x==='string'?x.localeCompare(y,'pt-BR',{sensitivity:'base'}):x-y; return r*o.dir||a.sku.localeCompare(b.sku); });
+}
+function simCols(){ return [
+  {label:'SKU',get:x=>ref(x.sku)},{label:'Descrição',get:x=>(SIM.prod[x.sku]||{}).descricao||''},{label:'Grupo',get:x=>(SIM.prod[x.sku]||{}).grupo||''},
+  {label:'Qtd. Vendida (un)',key:'q'},{label:'Preço da loja (R$)',get:x=>x.p.toFixed(2)},{label:'Média da rede (R$)',get:x=>x.m.toFixed(2)},
+  {label:'Dif. por unidade (R$)',get:x=>x.du.toFixed(2)},{label:'Faturamento real (R$)',get:x=>x.real.toFixed(2)},
+  {label:'Faturamento na média (R$)',get:x=>x.sim.toFixed(2)},{label:'Diferença (R$)',get:x=>x.dif.toFixed(2)}];
+}
+function simCor(v){ return v>0.005?'#1a7f45':v<-0.005?'#c0392b':'var(--ink-soft)'; }
+function simSinal(v){ return (v>0.005?'+':'')+fmtNum2(v); }
+function simRefresh(){
+  const l=simOrdenadas(), R=simResumo(l), $=id=>document.getElementById(id);
+  const so=SIM.data.filter(d=>d.loja===SIM.loja&&d.comp===SIM.mes&&(+d.rede_lojas||0)<=1).length;
+  $('simKpi').innerHTML=`
+    <div class="k"><div class="l">Faturamento real (R$)</div><div class="v">${moneyHTML(R.real,'150px')}</div><div class="s">${fmtInt(R.q)} un em ${fmtInt(R.n)} SKUs</div></div>
+    <div class="k"><div class="l">Faturamento simulado (R$)</div><div class="v">${moneyHTML(R.sim,'150px')}</div><div class="s">itens abaixo da média levados à média</div></div>
+    <div class="k dest"><div class="l">Teria faturado a mais (R$)</div><div class="v" style="color:#1a7f45">${moneyHTML(R.ganho,'150px')}</div><div class="s">+${fmtPct(R.pct)} sobre o faturamento real</div></div>
+    <div class="k"><div class="l">Itens</div><div class="v">${fmtInt(R.nAb)} <small style="font-size:13px;color:var(--ink-faint)">abaixo da média</small></div><div class="s">${fmtInt(R.nMant)} na média ou acima — mantidos como estão</div></div>`;
+  $('simCount').textContent=fmtInt(l.length)+' SKUs'+(so?` · ${fmtInt(so)} sem comparação (só esta loja vendeu)`:'');
+  $('simRows').innerHTML=l.map(x=>{const p=SIM.prod[x.sku]||{};
+    return `<tr><td>${ref(x.sku)}</td><td class="desc" title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td>
+      <td class="num">${fmtInt(x.q)}</td><td class="num">${moneyHTML(x.p,'92px')}</td><td class="num">${moneyHTML(x.m,'92px')}</td>
+      <td class="num" style="color:${simCor(x.du)}">${x.ab?simSinal(x.du):'<span style="color:var(--ink-faint)">mantido</span>'}</td>
+      <td class="num">${moneyHTML(x.real,'110px')}</td><td class="num">${moneyHTML(x.sim,'110px')}</td>
+      <td class="num" style="font-weight:700;color:${simCor(x.dif)}">${x.ab?simSinal(x.dif):'—'}</td></tr>`;}).join('')
+    || '<tr><td colspan="9" class="empty">Sem itens comparáveis neste mês.</td></tr>';
+  $('simTot').innerHTML=l.length?`<tr><td>Total</td><td>${fmtInt(l.length)} SKUs</td><td class="num">${fmtInt(R.q)}</td><td></td><td></td><td></td>
+    <td class="num">${moneyHTML(R.real,'110px')}</td><td class="num">${moneyHTML(R.sim,'110px')}</td>
+    <td class="num" style="color:${simCor(R.dif)}">${simSinal(R.dif)}</td></tr>`:'';
+  document.querySelectorAll('.sim-tab thead th[data-o]').forEach(th=>{ const s=th.querySelector('.ord'); if(s) s.remove();
+    if(th.dataset.o===SIM.ord.k) th.insertAdjacentHTML('beforeend',`<span class="ord" style="color:#1f6fe0;margin-left:3px">${SIM.ord.dir>0?'▲':'▼'}</span>`); });
+}
+// ---------- Relatório profissional (nova janela, A4 paisagem, imprimir ou salvar em PDF) ----------
+function simRelatorio(){
+  const l=simLinhas().sort((a,b)=>b.dif-a.dif), R=simResumo(l), esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const m=v=>`<span class="m"><i>R$</i><b>${fmtNum2(v)}</b></span>`, sg=v=>`<span class="${v>0.005?'pos':v<-0.005?'neg':''}">${simSinal(v)}</span>`;
+  const ab=l.filter(x=>x.ab), resto=l.filter(x=>!x.ab);
+  const top=ab.slice(0,10), mx=Math.max(1,...top.map(x=>x.dif));
+  const linha=x=>{const p=SIM.prod[x.sku]||{}; return `<tr><td class="sku">${esc(ref(x.sku))}</td><td>${esc(p.descricao||'')}</td>
+    <td class="r">${fmtInt(x.q)}</td><td class="r">${m(x.p)}</td><td class="r">${m(x.m)}</td><td class="r">${sg(x.du)}</td>
+    <td class="r">${m(x.real)}</td><td class="r">${m(x.sim)}</td><td class="r b">${sg(x.dif)}</td></tr>`;};
+  const tab=(tit,rows,cls)=>rows.length?`<h2 class="${cls}">${tit} <small>${fmtInt(rows.length)} itens</small></h2>
+    <table><thead><tr><th>SKU</th><th>Descrição</th><th class="r">Qtd (un)</th><th class="r">Preço da loja (R$)</th><th class="r">Média da rede (R$)</th>
+      <th class="r">Dif. / un (R$)</th><th class="r">Faturamento real (R$)</th><th class="r">Faturamento simulado (R$)</th><th class="r">Diferença (R$)</th></tr></thead>
+    <tbody>${rows.map(linha).join('')}</tbody>
+    <tfoot><tr><td colspan="2">Subtotal</td><td class="r">${fmtInt(rows.reduce((a,x)=>a+x.q,0))}</td><td></td><td></td><td></td>
+      <td class="r">${m(rows.reduce((a,x)=>a+x.real,0))}</td><td class="r">${m(rows.reduce((a,x)=>a+x.sim,0))}</td><td class="r b">${sg(rows.reduce((a,x)=>a+x.dif,0))}</td></tr></tfoot></table>`:'';
+  const quem=(perfil&&perfil.nome)||'—', agora=new Date();
+  const logo=(document.querySelector('link[rel="icon"]')||{}).href||'';
+  const w=window.open('','_blank'); if(!w){ alert('Libere as janelas pop-up para gerar o relatório.'); return; }
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Simulação de faturamento — ${esc(SIM.loja)} — ${fmtComp(SIM.mes)}</title>
+  <style>
+    @page{size:A4 landscape;margin:12mm 11mm 14mm;@bottom-left{content:"elo Sistemas · Casa VIP · Metais DAX";font:8px Arial;color:#8a94a6}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8px Arial;color:#8a94a6}}
+    *{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#18202b;font-size:9.5px;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .top{display:flex;align-items:center;gap:14px;background:#14315f;color:#fff;padding:12px 16px;border-radius:8px}
+    .top img{width:38px;height:38px;border-radius:8px;background:#fff;padding:3px}
+    .top h1{font-size:17px;margin:0}.top .sub{font-size:10px;opacity:.85;margin-top:2px}
+    .top .dir{margin-left:auto;text-align:right;font-size:10px;line-height:1.5}.top .dir b{font-size:13px}
+    .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 10px}
+    .kpi>div{border:1px solid #d8dfea;border-radius:8px;padding:8px 10px}.kpi .l{font-size:8.5px;color:#5d6a7e;font-weight:bold;text-transform:uppercase;letter-spacing:.03em}
+    .kpi .v{font-size:16px;font-weight:bold;margin-top:3px}.kpi .s{font-size:8.5px;color:#5d6a7e;margin-top:2px}.kpi .g{background:#f1faf4;border-color:#9fd3b5}.kpi .g .v{color:#1a7f45}
+    .como{background:#f5f7fb;border-left:3px solid #1f6fe0;padding:7px 10px;font-size:9px;color:#3a4657;margin-bottom:10px;border-radius:0 6px 6px 0}
+    .bars{border:1px solid #d8dfea;border-radius:8px;padding:8px 10px;margin-bottom:6px}.bars h3{margin:0 0 6px;font-size:10.5px}
+    .bar{display:grid;grid-template-columns:200px 1fr 86px;gap:8px;align-items:center;margin:3px 0}.bar .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .bar .t{height:9px;background:#e6edf6;border-radius:5px;overflow:hidden}.bar .t i{display:block;height:100%;background:#1f9d55;border-radius:5px}.bar .v{text-align:right;font-weight:bold;color:#1a7f45}
+    h2{font-size:11.5px;margin:14px 0 5px;padding-bottom:3px;border-bottom:2px solid #1f9d55}h2.c2{border-color:#8a94a6}h2 small{font-weight:normal;color:#5d6a7e;font-size:9px}
+    table{width:100%;border-collapse:collapse;page-break-inside:auto}tr{page-break-inside:avoid}thead{display:table-header-group}tfoot{display:table-row-group}
+    th{background:#eef2f8;color:#3a4657;font-size:8.5px;text-align:left;padding:4px 6px;border-bottom:1px solid #c9d3e2}
+    td{padding:3px 6px;border-bottom:1px solid #edf0f5}tbody tr:nth-child(even) td{background:#fafbfd}
+    .r{text-align:right;white-space:nowrap}.b{font-weight:bold}.sku{white-space:nowrap}
+    .m{display:inline-flex;justify-content:space-between;gap:6px;min-width:78px}.m i{font-style:normal;color:#8a94a6}.m b{font-weight:normal}
+    tfoot td{background:#eef3fb!important;font-weight:bold;border-top:1.5px solid #c9d3e2}tfoot .m b{font-weight:bold}
+    .pos{color:#1a7f45}.neg{color:#c0392b}
+    .fim{margin-top:12px;font-size:8.5px;color:#5d6a7e;border-top:1px solid #d8dfea;padding-top:6px}
+    @media screen{body{padding:18px;background:#e9edf3}.folha{background:#fff;max-width:1120px;margin:0 auto;padding:18px;box-shadow:0 4px 18px rgba(0,0,0,.12)}.acao{max-width:1120px;margin:0 auto 10px;text-align:right}.acao button{font-size:13px;padding:8px 14px;border:0;border-radius:8px;background:#1f6fe0;color:#fff;font-weight:bold;cursor:pointer}}
+    @media print{.acao{display:none}}
+  </style></head><body>
+  <div class="acao"><button onclick="window.print()">Imprimir / Salvar em PDF</button></div>
+  <div class="folha">
+    <div class="top">${logo?`<img src="${logo}" alt="">`:''}<div><h1>Simulação de faturamento</h1><div class="sub">Vendas reais da loja × mesma quantidade ao preço médio da rede · Metais DAX</div></div>
+      <div class="dir"><b>${esc(SIM.loja)}</b><br>Competência: ${fmtComp(SIM.mes)}<br>Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${esc(quem)}</div></div>
+    <div class="kpi">
+      <div><div class="l">Faturamento real</div><div class="v">R$ ${fmtNum2(R.real)}</div><div class="s">${fmtInt(R.q)} un · ${fmtInt(R.n)} SKUs comparáveis</div></div>
+      <div><div class="l">Faturamento simulado</div><div class="v">R$ ${fmtNum2(R.sim)}</div><div class="s">itens abaixo da média levados à média</div></div>
+      <div class="g"><div class="l">Teria faturado a mais</div><div class="v">R$ ${fmtNum2(R.ganho)}</div><div class="s">+${fmtPct(R.pct)} sobre o faturamento real</div></div>
+      <div><div class="l">Itens</div><div class="v">${fmtInt(R.nAb)} abaixo da média</div><div class="s">${fmtInt(R.nMant)} na média ou acima — mantidos</div></div>
+    </div>
+    <div class="como"><b>Como ler:</b> só os itens que a loja vendeu <b>abaixo da média da rede</b> são simulados, com a mesma quantidade:
+      diferença = <b>quantidade da loja × (média da rede − preço da loja)</b>. Itens vendidos na média ou acima ficam como estão.
+      A média da rede é ponderada pela quantidade de todas as lojas que informaram preço. Itens que só esta loja vendeu não entram (sem média para comparar).</div>
+    ${top.length?`<div class="bars"><h3>As ${top.length} maiores oportunidades do mês</h3>${top.map(x=>`<div class="bar"><span class="n">${esc(ref(x.sku))} · ${esc((SIM.prod[x.sku]||{}).descricao||'')}</span><span class="t"><i style="width:${(100*x.dif/mx).toFixed(1)}%"></i></span><span class="v">+R$ ${fmtNum2(x.dif)}</span></div>`).join('')}</div>`:''}
+    ${tab('Itens vendidos abaixo da média da rede — oportunidade',ab,'c1')}
+    ${resto.length?`<h2 class="c2">Itens vendidos na média ou acima — mantidos <small>${fmtInt(resto.length)} itens · R$ ${fmtNum2(resto.reduce((a,x)=>a+x.real,0))} de faturamento real, sem alteração na simulação</small></h2>`:''}
+    <div class="fim">Fonte: planilha de vendas Metais DAX (quantidade e valor vendido por item e loja; preço médio = valor ÷ quantidade). Simulação ilustrativa: não considera diferenças de ICMS-ST entre estados, mix de clientes ou promoções.</div>
+  </div></body></html>`);
+  w.document.close();
+}
 /* ============================================================
    Tela: Rupturas e excessos — a foto de hoje do Estoque SP
    Inspirada no pulmão do Symphony (Goldratt). Cada SKU cai numa zona
