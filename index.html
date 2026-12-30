@@ -997,8 +997,9 @@ td.col-rede{background:#fef7ea}
    1.12.6 · 29/12/2026 · Preço por SKU: tabela no mesmo tamanho de fonte e altura de linha das outras telas
    1.12.7 · 29/12/2026 · Preço por SKU: tabela até as bordas da tela; seletor de loja mostra itens não vendidos no mês
    1.12.8 · 29/12/2026 · Margens padronizadas em todas as telas (12 px em cima, 14 px nas laterais, 10 px embaixo)
+   1.12.9 · 29/12/2026 · Preço por SKU: itens não vendidos saem do seletor de loja e viram etiqueta ao lado de "Só esta loja"
    ============================================================ */
-const APP_VERSAO = '1.12.8';
+const APP_VERSAO = '1.12.9';
 const APP_DATA   = '29/12/2026';
 
 /* ============================================================
@@ -5101,8 +5102,7 @@ function psNaoVendidos(loja){
 function psLojasOpc(){
   const sel=document.getElementById('psLoja');
   if(sel){ const lojas=uniq(PS.data.map(d=>d.loja)).sort((a,b)=>a.localeCompare(b,'pt-BR'));
-    sel.innerHTML=lojas.map(l=>`<option value="${l}"${l===PS.loja?' selected':''}>${l} · ${fmtInt(psNaoVendidos(l))} não vendidos</option>`).join(''); }
-  const tx=document.getElementById('psLojaTxt'); if(tx) tx.textContent='Loja: '+PS.loja+' · '+fmtInt(psNaoVendidos(PS.loja))+' não vendidos';
+    sel.innerHTML=lojas.map(l=>`<option value="${l}"${l===PS.loja?' selected':''}>${l}</option>`).join(''); }
 }
 function psRefresh(){
   psLojasOpc();
@@ -5111,6 +5111,7 @@ function psRefresh(){
   document.getElementById('psStats').innerHTML=['acima','dentro','abaixo','so'].map(k=>
     `<button type="button" class="ps-chip${PS.status===k?' on':''}" data-k="${k}" style="--c:${PS_ST[k].cor}" title="Filtrar: ${PS_ST[k].rot}">
       <b>${fmtInt(cnt(k))}</b> ${({acima:'Maior preço',dentro:'Entre menor e maior',abaixo:'Menor preço',so:'Só esta loja'})[k]}</button>`).join('')
+    +`<span class="ps-chip" style="--c:#8a94a6;cursor:default" title="Itens do mix ativo que a loja não vendeu (com preço informado) no mês"><b>${fmtInt(psNaoVendidos(PS.loja))}</b> Não vendidos</span>`
     +(PS.status?'<button type="button" class="ps-chip" data-k="">✕ limpar</button>':'');
   document.querySelectorAll('#psStats [data-k]').forEach(el=>el.onclick=()=>{PS.status=PS.status===el.dataset.k?'':el.dataset.k; PS.pag=0; psRefresh();});
   const sit=document.getElementById('psSit'); if(sit) sit.value=PS.status;
@@ -5119,7 +5120,7 @@ function psRefresh(){
   if(PS.pag>=np) PS.pag=np-1; if(PS.pag<0) PS.pag=0;
   const pg=l.slice(PS.pag*por,PS.pag*por+por);
   if(!PS.sku||!l.some(d=>d.sku===PS.sku)) PS.sku=(pg[0]||{}).sku||null;
-  document.getElementById('psCount').textContent=fmtInt(l.length)+' SKUs · '+PS.loja+' · '+fmtComp(PS.mes);
+  document.getElementById('psCount').textContent=fmtInt(l.length)+' SKUs';
   document.getElementById('psPg').innerHTML=np>1?`<button id="psAnt" title="Página anterior (←)"${PS.pag===0?' disabled':''}>‹</button>
     <span>Página ${PS.pag+1} de ${np}</span><button id="psProx" title="Próxima página (→)"${PS.pag>=np-1?' disabled':''}>›</button>`:'';
   if(np>1){ document.getElementById('psAnt').onclick=()=>{PS.pag--; psRefresh();}; document.getElementById('psProx').onclick=()=>{PS.pag++; psRefresh();}; }
