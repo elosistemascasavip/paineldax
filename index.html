@@ -1006,8 +1006,10 @@ td.col-rede{background:#fef7ea}
    1.13.1 · 30/12/2026 · Preço por SKU: coluna % da rede (qtd), rolagem lateral coluna a coluna, cabeçalhos sem corte
    1.14.0 · 30/12/2026 · Importação de vendas: se a planilha altera meses já gravados, pergunta; sobrescrever exige frase + senha do admin e guarda cópia de segurança
    1.14.1 · 30/12/2026 · Preço por SKU: total mostra a rede nos itens da loja e, embaixo, a rede inteira do mês
+   1.15.0 · 31/12/2026 · Preço por SKU: nova ordem das colunas e congela à esquerda até Preço Loja
+   1.15.1 · 31/12/2026 · Preço por SKU: associado vê no detalhe o preço e a qtd de cada loja
    ============================================================ */
-const APP_VERSAO = '1.14.1';
+const APP_VERSAO = '1.15.1';
 const APP_DATA   = '30/12/2026';
 
 /* ============================================================
@@ -4955,17 +4957,21 @@ async function renderPrecoSku(){
     <style>
       .ps-wrap{display:flex;flex-direction:column}
       .ps-wrap>.panel{margin:0 0 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);scroll-snap-type:x mandatory;scroll-padding-left:138px}
-      .ps-tab thead th:not(.fxL):not(.fxR1):not(.fxR2){scroll-snap-align:start}
+      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);scroll-snap-type:x mandatory;scroll-padding-left:120px}
+      .ps-tab.congela{scroll-padding-left:956px}
+      .ps-tab thead th:not(.fx){scroll-snap-align:start}
       /* monitor pequeno: rola para o lado, mas SKU (esquerda), os totais da rede (direita)
          e a linha Total (rodapé) ficam sempre à vista */
       .ps-tab table{min-width:1600px}
-      .ps-tab .fxL{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
-      .ps-tab .fxR1{position:sticky;right:136px;z-index:1;background:#f7f9fc;box-shadow:-2px 0 0 var(--line)}
-      .ps-tab .fxR2{position:sticky;right:0;z-index:1;background:#f7f9fc}
-      .ps-tab tbody tr.sel .fxL,.ps-tab tbody tr.sel .fxR1,.ps-tab tbody tr.sel .fxR2{background:#eaf2ff}
-      .ps-tab thead .fxL,.ps-tab thead .fxR1,.ps-tab thead .fxR2{z-index:4;background:#fbfcfe}
-      .ps-tab tfoot .fxL,.ps-tab tfoot .fxR1,.ps-tab tfoot .fxR2{z-index:4;background:#eef3fb}
+      /* congelado à esquerda: de SKU até Preço Loja (se a tela for estreita, só o SKU) */
+      .ps-tab .f1{position:sticky;left:0;z-index:1;background:#fff}
+      .ps-tab.congela .fx{position:sticky;z-index:1;background:#fff}
+      .ps-tab.congela .f2{left:120px}.ps-tab.congela .f3{left:350px}.ps-tab.congela .f4{left:420px}
+      .ps-tab.congela .f5{left:512px}.ps-tab.congela .f6{left:586px}.ps-tab.congela .f7{left:712px}.ps-tab.congela .f8{left:844px}
+      .ps-tab:not(.congela) .f1,.ps-tab.congela .f8{box-shadow:2px 0 0 var(--line)}
+      .ps-tab tbody tr.sel .fx{background:#eaf2ff}
+      .ps-tab thead .f1,.ps-tab.congela thead .fx{z-index:4;background:#fbfcfe}
+      .ps-tab tfoot .f1,.ps-tab.congela tfoot .fx{z-index:4;background:#eef3fb}
       .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe;cursor:pointer;user-select:none}
       .ps-tab thead th:hover{color:#1f6fe0}
       .ps-tab thead th .ord{color:#1f6fe0;font-size:11px;margin-left:3px}
@@ -5044,18 +5050,19 @@ async function renderPrecoSku(){
         <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:138px"><col><col style="width:76px"><col style="width:84px"><col style="width:130px"><col style="width:124px"><col style="width:100px"><col style="width:98px"><col style="width:100px"><col style="width:96px"><col style="width:100px"><col style="width:174px"><col style="width:104px"><col style="width:136px">
+          <col style="width:120px"><col style="width:230px"><col style="width:70px"><col style="width:92px"><col style="width:74px"><col style="width:126px"><col style="width:132px"><col style="width:112px"><col style="width:100px"><col style="width:98px"><col style="width:100px"><col style="width:96px"><col style="width:100px"><col style="width:150px">
         </colgroup><thead><tr>
-          <th data-o="sku" class="fxL">SKU</th><th data-o="desc">Descrição</th><th class="num" data-o="qtd">Qtd <small>(un)</small></th><th class="num" data-o="pq" title="Quantidade da loja ÷ quantidade da rede no mês">% rede</th>
-          <th class="num" data-o="valor">Valor vendido <small>(R$)</small></th>
-          <th class="num" data-o="preco">Preço da loja <small>(R$)</small></th>
-          <th class="num" data-o="min">Menor <small>(R$)</small></th><th data-o="lmin">Menor preço</th><th class="num" data-o="max">Maior <small>(R$)</small></th><th data-o="lmax">Maior preço</th><th class="num" data-o="med">Média <small>(R$)</small></th>
-          <th class="num" data-o="vs">Preço Loja vs Méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
-          <th class="num fxR1" data-o="rq">Qtd rede <small>(un)</small></th>
-          <th class="num fxR2" data-o="rv">Total rede <small>(R$)</small>${ajuda('Total da rede',`<p>Soma de todas as lojas que informaram preço no mês: para cada loja, <b>preço médio × quantidade vendida</b>.</p>
+          <th data-o="sku" class="fx f1">SKU</th><th data-o="desc" class="fx f2">Descrição</th><th class="num fx f3" data-o="qtd">Qtd <small>(un)</small></th>
+          <th class="num fx f4" data-o="rq">Qtd rede <small>(un)</small></th>
+          <th class="num fx f5" data-o="pq" title="Quantidade da loja ÷ quantidade da rede no mês">% rede</th>
+          <th class="num fx f6" data-o="valor">Valor vendido <small>(R$)</small></th>
+          <th class="num fx f7" data-o="rv">Total rede <small>(R$)</small>${ajuda('Total da rede',`<p>Soma de todas as lojas que informaram preço no mês: para cada loja, <b>preço médio × quantidade vendida</b>.</p>
             <p>Ex.: Vilarejo R$ 10,00 × 5 un + Elevato R$ 11,00 × 3 un + Bigolin R$ 11,00 × 2 un = R$ 105,00 (10 un).</p>
             <p>A <b>Média da rede</b> é esse total dividido pela quantidade da rede.</p>
             <p>Na linha <b>Total</b>, o número grande soma a rede <b>só nos itens da lista</b> (os que esta loja vendeu); embaixo, em cinza, o total da <b>rede inteira</b> no mês, como em Vendas por loja.</p>`)}</th>
+          <th class="num fx f8" data-o="preco">Preço Loja <small>(R$)</small></th>
+          <th class="num" data-o="min">Menor <small>(R$)</small></th><th data-o="lmin">Menor preço</th><th class="num" data-o="max">Maior <small>(R$)</small></th><th data-o="lmax">Maior preço</th><th class="num" data-o="med">Média <small>(R$)</small></th>
+          <th class="num" data-o="vs">Preço Loja vs Méd. <small>(%)</small>${ajuda('Como a cor é decidida',psAjuda())}</th>
         </tr></thead><tbody id="psRows"></tbody><tfoot id="psTot"></tfoot></table></div></div>
     </div>
     <div class="ps-modal" id="psModal" hidden><div class="ps-modal-bg" data-fechar="1"></div>
@@ -5156,6 +5163,7 @@ function psAjustar(){
   const w=document.getElementById('psWrap'); if(!w) return false;
   if(window.innerWidth<=760){ const t=w.querySelector('.panel'); if(t) t.style.height=''; return false; }
   const t=w.querySelector('.panel'); if(!t) return false;
+  const tb=w.querySelector('.ps-tab'); if(tb) tb.classList.toggle('congela', tb.clientWidth>=956+300);
   const main=document.getElementById('view'); if(main&&main.scrollTop) main.scrollTop=0;
   const fundo=main?main.getBoundingClientRect().bottom-parseFloat(getComputedStyle(main).paddingBottom||0):window.innerHeight;
   const livre=fundo - t.getBoundingClientRect().top - 2;
@@ -5202,17 +5210,17 @@ function psRefresh(){
   document.getElementById('psRows').innerHTML=pg.map(d=>{const p=PS.prod[d.sku]||{}, c=PS_ST[d.st];
     const vs=d.rede_med?100*(d.preco/d.rede_med-1):null;
     return `<tr data-s="${d.sku}" class="${d.sku===PS.sku?'sel':''}">
-      <td class="fxL">${ref(d.sku)}</td><td title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td>
-      <td class="num">${fmtInt(d.quantidade)}</td>
-      <td class="num" title="Qtd da loja ÷ qtd da rede no mês">${d.rede_qtd?fmtPct(100*d.quantidade/d.rede_qtd):'—'}</td>
-      <td class="num">${moneyHTML(d.preco*d.quantidade,'98px')}</td>
-      <td class="num"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:700;border-radius:6px;padding:0 5px">${moneyHTML(d.preco,'88px')}</span></td>
+      <td class="fx f1">${ref(d.sku)}</td><td class="fx f2" title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||'—'}</td>
+      <td class="num fx f3">${fmtInt(d.quantidade)}</td>
+      <td class="num fx f4">${d.rede_qtd!=null?fmtInt(d.rede_qtd):'—'}</td>
+      <td class="num fx f5" title="Qtd da loja ÷ qtd da rede no mês">${d.rede_qtd?fmtPct(100*d.quantidade/d.rede_qtd):'—'}</td>
+      <td class="num fx f6">${moneyHTML(d.preco*d.quantidade,'98px')}</td>
+      <td class="num fx f7">${d.rede_valor!=null?moneyHTML(d.rede_valor,'110px'):'—'}</td>
+      <td class="num fx f8"><span style="display:inline-block;background:${c.bg};color:${c.tx};font-weight:700;border-radius:6px;padding:0 5px">${moneyHTML(d.preco,'84px')}</span></td>
       <td class="num">${d.rede_min!=null?moneyHTML(d.rede_min,'88px'):'—'}</td><td class="lj" title="${d.loja_min||''}">${d.loja_min||'—'}</td>
       <td class="num">${d.rede_max!=null?moneyHTML(d.rede_max,'88px'):'—'}</td><td class="lj" title="${d.loja_max||''}">${d.loja_max||'—'}</td>
       <td class="num">${d.rede_med!=null?moneyHTML(d.rede_med,'88px'):'—'}</td>
-      <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</td>
-      <td class="num fxR1">${d.rede_qtd!=null?fmtInt(d.rede_qtd):'—'}</td>
-      <td class="num fxR2">${d.rede_valor!=null?moneyHTML(d.rede_valor,'120px'):'—'}</td></tr>`;}).join('')
+      <td class="num" style="font-weight:700;color:${c.tx}">${vs==null?'—':(vs>0?'+':'')+fmtPct(vs)}</tr>`;}).join('')
     || '<tr><td colspan="14" class="empty">Nenhum item no filtro.</td></tr>';
   // total da rede inteira no mês (todos os SKUs, todas as lojas) — só o admin tem os dados de todas as lojas
   let redeTudo=null;
@@ -5222,15 +5230,17 @@ function psRefresh(){
   const tq=l.reduce((a,d)=>a+(+d.quantidade),0), tv=l.reduce((a,d)=>a+d.preco*d.quantidade,0);
   const tmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+d.rede_med*d.quantidade,0), qmed=l.filter(d=>d.rede_med).reduce((a,d)=>a+(+d.quantidade),0);
   const pm=tq?tv/tq:null, rm=qmed?tmed/qmed:null, vsT=(pm&&rm)?100*(l.filter(d=>d.rede_med).reduce((a,d)=>a+d.preco*d.quantidade,0)/tmed-1):null;
-  document.getElementById('psTot').innerHTML=l.length?`<tr><td class="fxL">Total · ${fmtInt(l.length)} SKUs</td><td></td>
-    <td class="num">${fmtInt(tq)}</td>
-    <td class="num">${(()=>{const rq=l.reduce((a,d)=>a+(+d.rede_qtd||0),0); return rq?fmtPct(100*tq/rq):'—';})()}</td><td class="num">${moneyHTML(tv,'98px')}</td>
-    <td class="num" title="Preço médio ponderado da loja (valor ÷ qtd)">${pm!=null?moneyHTML(pm,'88px'):'—'}</td>
+  const rqL=l.reduce((a,d)=>a+(+d.rede_qtd||0),0), rvL=l.reduce((a,d)=>a+(+d.rede_valor||0),0);
+  document.getElementById('psTot').innerHTML=l.length?`<tr><td class="fx f1">Total · ${fmtInt(l.length)} SKUs</td><td class="fx f2"></td>
+    <td class="num fx f3">${fmtInt(tq)}</td>
+    <td class="num fx f4" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: '+fmtInt(redeTudo.q)+' un':''}">${fmtInt(rqL)}${redeTudo?`<div style="font-size:10px;font-weight:600;color:var(--ink-faint)">rede: ${fmtInt(redeTudo.q)}</div>`:''}</td>
+    <td class="num fx f5">${rqL?fmtPct(100*tq/rqL):'—'}</td>
+    <td class="num fx f6">${moneyHTML(tv,'98px')}</td>
+    <td class="num fx f7" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: R$ '+fmtNum2(redeTudo.v):''}">${moneyHTML(rvL,'110px')}${redeTudo?`<div style="font-size:10px;font-weight:600;color:var(--ink-faint);white-space:nowrap">rede: ${fmtNum2(redeTudo.v)}</div>`:''}</td>
+    <td class="num fx f8" title="Preço médio ponderado da loja (valor ÷ qtd)">${pm!=null?moneyHTML(pm,'84px'):'—'}</td>
     <td></td><td></td><td></td><td></td>
     <td class="num" title="Média da rede ponderada pela qtd da loja">${rm!=null?moneyHTML(rm,'88px'):'—'}</td>
-    <td class="num">${vsT==null?'—':(vsT>0?'+':'')+fmtPct(vsT)}</td>
-    <td class="num fxR1" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: '+fmtInt(redeTudo.q)+' un':''}">${fmtInt(l.reduce((a,d)=>a+(+d.rede_qtd||0),0))}${redeTudo?`<div style="font-size:10.5px;font-weight:600;color:var(--ink-faint)">rede: ${fmtInt(redeTudo.q)}</div>`:''}</td>
-    <td class="num fxR2" title="Rede nos itens desta lista${redeTudo?' · rede inteira no mês: R$ '+fmtNum2(redeTudo.v):''}">${moneyHTML(l.reduce((a,d)=>a+(+d.rede_valor||0),0),'120px')}${redeTudo?`<div style="font-size:10px;font-weight:600;color:var(--ink-faint);white-space:nowrap">rede: ${fmtNum2(redeTudo.v)}</div>`:''}</td></tr>`:'';
+    <td class="num">${vsT==null?'—':(vsT>0?'+':'')+fmtPct(vsT)}</td></tr>`:'';
   const o=PS.ord||{k:'qtd',dir:-1};
   document.querySelectorAll('#psWrap thead th[data-o]').forEach(th=>{ const sp=th.querySelector('.ord'); if(sp) sp.remove();
     const k=th.dataset.o, fb=th.querySelector('.ps-fb'), ativo=k===o.k;
@@ -5252,15 +5262,21 @@ function psDetalhe(){
   const p=PS.prod[d.sku]||{}, c=PS_ST[d.st];
   const kpi=(t,v,lj,cor)=>`<div class="s"><div class="n"${cor?` style="color:${cor}"`:''}>${v!=null?moneyHTML(v,'104px'):'—'}</div><div class="l">${t} (R$)${lj?` · <b style="color:var(--ink)">${lj}</b>`:''}</div></div>`;
   let lado='';
-  if(isAdmin()){
-    const l=PS.data.filter(x=>x.sku===d.sku&&x.comp===PS.mes).sort((a,b)=>b.preco-a.preco);
+  // ranking das lojas: admin já tem tudo; associado busca do banco (preco_sku_ranking) e guarda em cache
+  const ck=d.sku+'|'+PS.mes; PS.rk=PS.rk||{};
+  let l=isAdmin()?PS.data.filter(x=>x.sku===d.sku&&x.comp===PS.mes):PS.rk[ck];
+  if(!isAdmin()&&!l){ const [a,m]=PS.mes.split('-').map(Number);
+    fetchRpc('preco_sku_ranking',{p_sku:d.sku,p_ano:a,p_mes:m}).then(r=>{ PS.rk[ck]=((r&&r.data)||[]).map(x=>({loja:x.loja,quantidade:+x.quantidade,preco:+x.preco}));
+      const mo=document.getElementById('psModal'); if(mo&&!mo.hidden&&PS.sku===d.sku) psDetalhe(); }).catch(()=>{ PS.rk[ck]=[]; }); }
+  if(l&&l.length){
+    l=l.slice().sort((a,b)=>b.preco-a.preco);
     const lin=(x,i)=>`<tr${x.loja===PS.loja?' class="eu"':''}><td style="width:36px">${i+1}º</td><td style="overflow:hidden;text-overflow:ellipsis;max-width:90px">${x.loja}</td>
         <td class="num">${fmtInt(x.quantidade)} un</td><td class="num">R$ ${fmtNum2(x.preco)}</td></tr>`;
     // 1 coluna até 9 lojas; acima disso, 2 colunas alinhadas
     const nc=l.length>9?2:1, por=Math.ceil(l.length/nc);
     lado=`<div style="font-weight:700;font-size:12.5px;margin:2px 0 0">Lojas no mês — do maior ao menor preço</div>
       <div class="ps-rk2" style="--nc:${nc}">${Array.from({length:nc},(_,k)=>`<table class="ps-rk"><tbody>${l.slice(k*por,(k+1)*por).map((x,i)=>lin(x,i+k*por)).join('')}</tbody></table>`).join('')}</div>`;
-  } else lado=`<p style="font-size:12px;color:var(--ink-faint);margin:8px 0 0">A faixa é das ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês, contando esta.</p>`;
+  } else lado=`<p style="font-size:12px;color:var(--ink-faint);margin:8px 0 0">${l?'':'Carregando as lojas… '}A faixa é das ${fmtInt(d.rede_lojas)} lojas que venderam o item no mês, contando esta.</p>`;
   el.innerHTML=`<div class="panel-head"><h2 title="${(p.descricao||'').replace(/"/g,'&quot;')}">${p.descricao||d.sku}</h2>
       <span class="count">${ref(d.sku)} · ${PS.loja} · ${fmtComp(PS.mes)}</span>
       <button class="ps-fechar" data-fechar="1" title="Fechar (Esc)">✕</button></div>
