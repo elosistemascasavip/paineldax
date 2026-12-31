@@ -1008,8 +1008,9 @@ td.col-rede{background:#fef7ea}
    1.14.1 · 30/12/2026 · Preço por SKU: total mostra a rede nos itens da loja e, embaixo, a rede inteira do mês
    1.15.0 · 31/12/2026 · Preço por SKU: nova ordem das colunas e congela à esquerda até Preço Loja
    1.15.1 · 31/12/2026 · Preço por SKU: associado vê no detalhe o preço e a qtd de cada loja
+   1.15.2 · 31/12/2026 · Preço por SKU: trava SKU + Descrição (mais larga) e rolagem lateral sem encaixe
    ============================================================ */
-const APP_VERSAO = '1.15.1';
+const APP_VERSAO = '1.15.2';
 const APP_DATA   = '30/12/2026';
 
 /* ============================================================
@@ -4957,21 +4958,17 @@ async function renderPrecoSku(){
     <style>
       .ps-wrap{display:flex;flex-direction:column}
       .ps-wrap>.panel{margin:0 0 12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);scroll-snap-type:x mandatory;scroll-padding-left:120px}
-      .ps-tab.congela{scroll-padding-left:956px}
-      .ps-tab thead th:not(.fx){scroll-snap-align:start}
+      .ps-tab{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line)}
       /* monitor pequeno: rola para o lado, mas SKU (esquerda), os totais da rede (direita)
          e a linha Total (rodapé) ficam sempre à vista */
-      .ps-tab table{min-width:1600px}
-      /* congelado à esquerda: de SKU até Preço Loja (se a tela for estreita, só o SKU) */
+      .ps-tab table{min-width:1700px}
+      /* congelado à esquerda: SKU e Descrição (se a tela for estreita, só o SKU); rolagem livre, sem encaixe */
       .ps-tab .f1{position:sticky;left:0;z-index:1;background:#fff}
-      .ps-tab.congela .fx{position:sticky;z-index:1;background:#fff}
-      .ps-tab.congela .f2{left:120px}.ps-tab.congela .f3{left:350px}.ps-tab.congela .f4{left:420px}
-      .ps-tab.congela .f5{left:512px}.ps-tab.congela .f6{left:586px}.ps-tab.congela .f7{left:712px}.ps-tab.congela .f8{left:844px}
-      .ps-tab:not(.congela) .f1,.ps-tab.congela .f8{box-shadow:2px 0 0 var(--line)}
-      .ps-tab tbody tr.sel .fx{background:#eaf2ff}
-      .ps-tab thead .f1,.ps-tab.congela thead .fx{z-index:4;background:#fbfcfe}
-      .ps-tab tfoot .f1,.ps-tab.congela tfoot .fx{z-index:4;background:#eef3fb}
+      .ps-tab.congela .f2{position:sticky;left:120px;z-index:1;background:#fff}
+      .ps-tab:not(.congela) .f1,.ps-tab.congela .f2{box-shadow:2px 0 0 var(--line)}
+      .ps-tab tbody tr.sel .f1,.ps-tab.congela tbody tr.sel .f2{background:#eaf2ff}
+      .ps-tab thead .f1,.ps-tab.congela thead .f2{z-index:4;background:#fbfcfe}
+      .ps-tab tfoot .f1,.ps-tab.congela tfoot .f2{z-index:4;background:#eef3fb}
       .ps-tab thead th{position:sticky;top:0;z-index:2;background:#fbfcfe;cursor:pointer;user-select:none}
       .ps-tab thead th:hover{color:#1f6fe0}
       .ps-tab thead th .ord{color:#1f6fe0;font-size:11px;margin-left:3px}
@@ -5050,7 +5047,7 @@ async function renderPrecoSku(){
         <button class="btn-tool" id="psCSV" title="Exportar CSV">CSV</button><button class="btn-tool" id="psPrint">Imprimir</button>
         <div class="ps-pg" id="psPg"></div></div>
         <div class="ps-tab"><table><colgroup>
-          <col style="width:120px"><col style="width:230px"><col style="width:70px"><col style="width:92px"><col style="width:74px"><col style="width:126px"><col style="width:132px"><col style="width:112px"><col style="width:100px"><col style="width:98px"><col style="width:100px"><col style="width:96px"><col style="width:100px"><col style="width:150px">
+          <col style="width:120px"><col style="width:330px"><col style="width:70px"><col style="width:92px"><col style="width:74px"><col style="width:126px"><col style="width:132px"><col style="width:112px"><col style="width:100px"><col style="width:98px"><col style="width:100px"><col style="width:96px"><col style="width:100px"><col style="width:150px">
         </colgroup><thead><tr>
           <th data-o="sku" class="fx f1">SKU</th><th data-o="desc" class="fx f2">Descrição</th><th class="num fx f3" data-o="qtd">Qtd <small>(un)</small></th>
           <th class="num fx f4" data-o="rq">Qtd rede <small>(un)</small></th>
@@ -5163,7 +5160,7 @@ function psAjustar(){
   const w=document.getElementById('psWrap'); if(!w) return false;
   if(window.innerWidth<=760){ const t=w.querySelector('.panel'); if(t) t.style.height=''; return false; }
   const t=w.querySelector('.panel'); if(!t) return false;
-  const tb=w.querySelector('.ps-tab'); if(tb) tb.classList.toggle('congela', tb.clientWidth>=956+300);
+  const tb=w.querySelector('.ps-tab'); if(tb) tb.classList.toggle('congela', tb.clientWidth>=450+300);
   const main=document.getElementById('view'); if(main&&main.scrollTop) main.scrollTop=0;
   const fundo=main?main.getBoundingClientRect().bottom-parseFloat(getComputedStyle(main).paddingBottom||0):window.innerHeight;
   const livre=fundo - t.getBoundingClientRect().top - 2;
