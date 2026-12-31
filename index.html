@@ -1011,8 +1011,9 @@ td.col-rede{background:#fef7ea}
    1.15.2 · 31/12/2026 · Preço por SKU: trava SKU + Descrição (mais larga) e rolagem lateral sem encaixe
    1.15.3 · 31/12/2026 · Preço por SKU: descrição aparece inteira (quebra linha, sem cortar)
    1.16.0 · 31/12/2026 · Simulação de faturamento: escolhe o período (mês inicial e final, ou um mês só)
+   1.16.1 · 31/12/2026 · Simulação: avisa quando o período tem meses sem preço na base (ficam fora da conta)
    ============================================================ */
-const APP_VERSAO = '1.16.0';
+const APP_VERSAO = '1.16.1';
 const APP_DATA   = '30/12/2026';
 
 /* ============================================================
@@ -5413,6 +5414,7 @@ async function renderSimulacao(){
       <button class="btn-tool" id="simCSV">CSV</button>
       <button class="btn-tool pri" id="simRel">Relatório (imprimir / PDF)</button>
     </div>
+    <div id="simAviso"></div>
     <div class="sim-kpi" id="simKpi"></div>
     <div class="panel"><div class="panel-head"><h2>Item a item — ordenado pela diferença</h2><span class="count" id="simCount"></span></div>
       <div class="sim-tab"><table><thead><tr>
@@ -5457,6 +5459,14 @@ function simCor(v){ return v>0.005?'#1a7f45':v<-0.005?'#c0392b':'var(--ink-soft)
 function simSinal(v){ return (v>0.005?'+':'')+fmtNum2(v); }
 function simRefresh(){
   const l=simOrdenadas(), R=simResumo(l), $=id=>document.getElementById(id);
+  // meses do período sem preço na base: não entram na simulação — avisa para não parecer o ano todo
+  const semPreco=[]; for(let c=SIM.ini;c<=SIM.fim;){ if(!SIM.meses.includes(c)) semPreco.push(c);
+    const [a,m]=c.split('-').map(Number); c=m===12?`${a+1}-01-01`:`${a}-${String(m+1).padStart(2,'0')}-01`; }
+  const comPreco=SIM.meses.filter(c=>c>=SIM.ini&&c<=SIM.fim);
+  $('simAviso').innerHTML=semPreco.length?`<div class="notice warn" style="margin:0 0 10px">
+    <b>${fmtInt(semPreco.length)} ${semPreco.length===1?'mês':'meses'} do período sem preço na base</b> (${semPreco.length>3?fmtComp(semPreco[0])+' a '+fmtComp(semPreco[semPreco.length-1]):semPreco.map(fmtComp).join(', ')}) — ficam fora da simulação.
+    ${comPreco.length?`A simulação cobre só ${comPreco.map(fmtComp).join(', ')}.`:'Nenhum mês do período tem preço.'}
+    O preço por SKU vem da planilha de vendas nova, com "Preço Médio Vendas" por loja.</div>`:'';
   const temComp=new Set(l.map(x=>x.sku));
   const so=uniq(SIM.data.filter(d=>d.loja===SIM.loja&&simNoPer(d)&&(+d.rede_lojas||0)<=1&&!temComp.has(d.sku)).map(d=>d.sku)).length;
   $('simKpi').innerHTML=`
